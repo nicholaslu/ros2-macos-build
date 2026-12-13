@@ -1,22 +1,24 @@
 diff --git a/src/ros-visualization/qt_gui_core/qt_gui/src/qt_gui/main.py b/src/ros-visualization/qt_gui_core/qt_gui/src/qt_gui/main.py
-index c5c246e..97fb4b0 100755
+index c5c246e..c80dfc3 100755
 --- a/src/ros-visualization/qt_gui_core/qt_gui/src/qt_gui/main.py
 +++ b/src/ros-visualization/qt_gui_core/qt_gui/src/qt_gui/main.py
-@@ -201,8 +201,25 @@ class Main(object):
+@@ -201,8 +201,27 @@ class Main(object):
              ] + icon_paths
              QIcon.setThemeSearchPaths(icon_paths)
  
 +        # macOS has no system icon theme, so the fallback set below resolves to nothing
 +        # and every name Tango happens to lack -- zoom-original and
-+        # object-rotate-left/right, among others -- is drawn as an empty button. Put a
-+        # generated theme on the search path to fall back on instead; see
-+        # ~/Developer/ros2_icon_fallback.sh, which builds it out of Homebrew's Adwaita
-+        # icons. Absent, nothing changes.
++        # object-rotate-left/right, among others -- is drawn as an empty button. The
++        # prefix ships Ubuntu's chain Yaru -> Humanity -> rqtFallback (Adwaita) as
++        # <prefix>/opt/icons/share/icons (deps/icons/build.sh): use it as the fallback.
++        # Absent, nothing changes.
 +        fallback_theme = ''
-+        fallback_root = os.path.join(os.path.expanduser('~'), 'Developer', '.ros2_icons')
-+        # Yaru first -- Ubuntu 24.04's theme, so the icons match what rqt looks like
-+        # there. Its index.theme inherits Humanity, which inherits rqtFallback, so a
-+        # name none of them carries still resolves.
++        qt_gui_prefix = has_resource('packages', 'qt_gui')
++        fallback_root = os.path.join(qt_gui_prefix, 'opt', 'icons', 'share', 'icons') \
++            if qt_gui_prefix else ''
++        # Yaru first -- Ubuntu's theme, so the icons match what rqt looks like there.
++        # Its index.theme inherits Humanity, which inherits rqtFallback, so a name
++        # none of them carries still resolves.
 +        for candidate in ('Yaru', 'Humanity', 'rqtFallback'):
 +            if os.path.isdir(os.path.join(fallback_root, candidate)):
 +                QIcon.setThemeSearchPaths(QIcon.themeSearchPaths() + [fallback_root])

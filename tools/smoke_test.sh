@@ -101,6 +101,23 @@ kill $tp 2>/dev/null; wait $tp 2>/dev/null
 
 check "tf2 static transform" bash -c "perl -e 'alarm 4; exec @ARGV' ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
 check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl -e 'alarm 60; exec @ARGV' rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
+# The theme setup is qt_gui's own (Main._set_theme_if_necessary, which finds the themes
+# in <prefix>/opt/icons), not a copy of it; HOME is $WORK here, so nothing else can
+# provide the icons. Without the fallback the zoom-original and object-rotate-* names
+# (Tango lacks them) are null: rqt_image_view shows empty buttons.
+check "rqt icons resolve (qt_gui theme setup)" bash -c "QT_QPA_PLATFORM=offscreen python3 -c \"
+import sys
+from python_qt_binding.QtWidgets import QApplication
+from python_qt_binding.QtGui import QIcon
+app = QApplication(sys.argv)
+from qt_gui.main import Main
+Main('')._set_theme_if_necessary()
+names = ['zoom-original', 'zoom-in', 'zoom-out', 'object-rotate-left', 'object-rotate-right',
+         'view-refresh', 'document-save-as']
+missing = [n for n in names if QIcon.fromTheme(n).isNull()]
+print('theme', QIcon.themeName(), 'fallback', QIcon.fallbackThemeName(), 'missing', missing)
+sys.exit(1 if missing else 0)
+\""
 check "PyKDL (built for this Python)" python3 -c "import PyKDL; print(PyKDL.Vector(1,2,3).Norm())"
 check "cv_bridge (Python fallback)" python3 -c "from cv_bridge import CvBridge; import numpy as np; m=CvBridge().cv2_to_imgmsg(np.zeros((4,4,3),np.uint8),'bgr8'); print(m.encoding)"
 if [ "$GUI" = "--gui" ]; then

@@ -12,7 +12,8 @@ NAME="${1:-ros2-$distro-macos-$(uname -m)}"
 OUT="$ROOT/out/$NAME"
 SITE="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 
-DEPS=(tinyxml2 eigen bullet openssl opencv qt5)   # as in build.sh
+# As in build.sh, plus icons: data only (rqt's icon themes, deps/icons), no headers.
+DEPS=(tinyxml2 eigen bullet openssl opencv qt5 icons)
 dep_args=()
 for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
 
