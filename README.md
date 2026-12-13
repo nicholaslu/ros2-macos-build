@@ -58,3 +58,31 @@ ci/build.sh                                              # the steps CI runs
 ```
 
 See the branch's README for the details.
+
+## Roadmap
+
+Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are planned as
+**add-ons**: separate archives in the same release, built against that exact core and
+unpacked into it (the way apt installs into `/opt/ros/<distro>`), so a user downloads
+only what they need and each add-on builds in its own CI job.
+
+| Item | Status |
+|---|---|
+| Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | in progress (jazzy, then humble) |
+| Lyrical branch (Qt 6, PySide6, Python 3.14) | built; not published yet |
+| **Nav2** add-on (navigation2, nav2_bringup; no simulation packages) | next; defines the add-on tooling |
+| **Gazebo** Harmonic add-on | feasibility probe first |
+| **MoveIt 2** add-on | after Nav2; shares Boost and OMPL with it |
+| **rmw_zenoh** add-on (Humble, Jazzy, Lyrical) | planned. Not in the core: Ubuntu's desktop does not include it either (`ros-<distro>-rmw-zenoh-cpp` is a separate package). Its build needs Rust, which stays in that add-on's CI job; select it with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` |
+| PCL-based packages (`pcl_ros`, `perception_pcl`) | not planned yet |
+
+### Future goals
+
+- **Metal for MoveIt's mesh filter.** `moveit_ros_perception`'s mesh filter (robot
+  self-filtering of depth images) renders with OpenGL and creates its context through
+  freeglut, which on macOS needs X11. The MoveIt add-on will first replace only the
+  context creation with a windowless CGL context (OpenGL 2.1, the filter's
+  `#version 120` shaders unchanged). A Metal implementation of the renderer and the
+  depth filter is the long-term goal: it is needed on iOS, which has no OpenGL, and
+  if Apple removes OpenGL from macOS; it belongs together with a Metal render system
+  for RViz.
