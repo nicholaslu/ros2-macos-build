@@ -1,0 +1,199 @@
+diff --git a/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp b/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp
+index 9f3b7ce..7634d0d 100644
+--- a/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp
++++ b/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp
+@@ -18,6 +18,7 @@
+ #include <limits>
+ 
+ #include <mach/mach.h>
++#include <mach/mach_error.h>
+ #include <pthread.h>
+ 
+ #include <fastdds/dds/log/Log.hpp>
+@@ -131,16 +132,17 @@ static void configure_current_thread_affinity(
+ {
+     if (affinity != 0 && affinity <= static_cast<uint64_t>(std::numeric_limits<integer_t>::max()))
+     {
+-        int result = 0;
++        // thread_policy_set() returns a Mach kern_return_t, not an errno value:
++        // strerror() would turn KERN_NOT_SUPPORTED (46) into "Protocol family not supported".
++        kern_return_t result = KERN_SUCCESS;
+         thread_affinity_policy_data_t policy = { static_cast<integer_t>(affinity) };
+         pthread_t self_tid = pthread_self();
+         result =
+                 thread_policy_set(pthread_mach_thread_np(self_tid), THREAD_AFFINITY_POLICY, (thread_policy_t)&policy,
+                         1);
+-        if (0 != result)
++        if (KERN_SUCCESS != result)
+         {
+-            THREAD_EPROSIMA_LOG_ERROR(thread_name, "Problem to set affinity of thread with id [" << self_tid << "," << thread_name << "] to value " << affinity << ". Error '" << strerror(
+-                        result) << "'");
++            THREAD_EPROSIMA_LOG_ERROR(thread_name, "Problem to set affinity of thread with id [" << self_tid << "," << thread_name << "] to value " << affinity << ". Error '" << mach_error_string(result) << "'");
+         }
+     }
+ }
+diff --git a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp
+index 397d9f7..aa03a45 100644
+--- a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp
++++ b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp
+@@ -51,11 +51,15 @@
+       //Cygwin defines _POSIX_THREAD_PROCESS_SHARED but does not implement it.
+       #if defined(__CYGWIN__)
+          #define BOOST_INTERPROCESS_BUGGY_POSIX_PROCESS_SHARED
+-      #elif defined(__APPLE__)
+-         //The pthreads implementation of darwin stores a pointer to a mutex inside the condition
+-         //structure so real sharing between processes is broken. See:
+-         //https://opensource.apple.com/source/libpthread/libpthread-301.30.1/src/pthread_cond.c.auto.html
+-         //in method pthread_cond_wait
++      #elif defined(__APPLE__) && defined(BOOST_INTERPROCESS_TRUST_APPLE_PROCESS_SHARED)
++         //Upstream unconditionally marks Darwin as buggy here, citing libpthread-301.30.1
++         //(macOS 10.13 era) storing a pointer to the mutex inside the condition structure.
++         //That has since been fixed: verified on macOS 27 / arm64 that two *unrelated*
++         //processes sharing a named shm segment at *different* mapping addresses wake each
++         //other correctly via pthread_cond_signal. Being marked buggy forces Boost onto its
++         //generic emulation, whose wait loop sleeps half a system tick (~6 ms measured) and
++         //is what makes Fast DDS's SHM transport far slower than UDP loopback here.
++         //Define BOOST_INTERPROCESS_TRUST_APPLE_PROCESS_SHARED to keep upstream's behaviour.
+          #define BOOST_INTERPROCESS_BUGGY_POSIX_PROCESS_SHARED
+       #endif
+ 
+diff --git a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/interprocess_semaphore.hpp b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/interprocess_semaphore.hpp
+index bb828df..80dfca4 100644
+--- a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/interprocess_semaphore.hpp
++++ b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/interprocess_semaphore.hpp
+@@ -32,6 +32,13 @@
+    (defined(BOOST_INTERPROCESS_POSIX_PROCESS_SHARED) && defined(BOOST_INTERPROCESS_POSIX_UNNAMED_SEMAPHORES))
+    #include <boost/interprocess/sync/posix/semaphore.hpp>
+    #define BOOST_INTERPROCESS_USE_POSIX
++#elif !defined(BOOST_INTERPROCESS_FORCE_GENERIC_EMULATION) && \
++   defined(BOOST_INTERPROCESS_POSIX_PROCESS_SHARED) && defined(__APPLE__)
++   //Darwin has process-shared mutexes and condition variables but no unnamed
++   //semaphores (sem_init returns ENOSYS), so compose one from the primitives it
++   //does have rather than dropping to spin_semaphore's ~6 ms sleep loop.
++   #include <boost/interprocess/sync/posix/pthread_semaphore.hpp>
++   #define BOOST_INTERPROCESS_USE_PTHREAD_SEMAPHORE
+ //Experimental...
+ #elif !defined(BOOST_INTERPROCESS_FORCE_GENERIC_EMULATION) && defined (BOOST_INTERPROCESS_WINDOWS)
+    #include <boost/interprocess/sync/windows/semaphore.hpp>
+@@ -96,6 +103,9 @@ class interprocess_semaphore
+    #if defined(BOOST_INTERPROCESS_USE_GENERIC_EMULATION)
+       #undef BOOST_INTERPROCESS_USE_GENERIC_EMULATION
+       ipcdetail::spin_semaphore m_sem;
++   #elif defined(BOOST_INTERPROCESS_USE_PTHREAD_SEMAPHORE)
++      #undef BOOST_INTERPROCESS_USE_PTHREAD_SEMAPHORE
++      ipcdetail::pthread_semaphore m_sem;
+    #elif defined(BOOST_INTERPROCESS_USE_WINDOWS)
+       #undef BOOST_INTERPROCESS_USE_WINDOWS
+       ipcdetail::windows_semaphore m_sem;
+diff --git a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/posix/pthread_semaphore.hpp b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/posix/pthread_semaphore.hpp
+new file mode 100644
+index 0000000..dba8ebe
+--- /dev/null
++++ b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/sync/posix/pthread_semaphore.hpp
+@@ -0,0 +1,106 @@
++//////////////////////////////////////////////////////////////////////////////
++//
++// A counting semaphore built on process-shared pthread primitives.
++//
++// Darwin does not implement unnamed POSIX semaphores: sem_init(pshared=1)
++// returns ENOSYS, so boost::interprocess::interprocess_semaphore falls back to
++// spin_semaphore, whose wait loop ends in thread_sleep_tick() -- half a system
++// tick, ~6 ms measured on macOS where _SC_CLK_TCK is 100. Fast DDS's SHM
++// transport blocks on exactly that semaphore (via RobustInterprocessCondition),
++// which is what makes it far slower than UDP loopback.
++//
++// Process-shared pthread mutexes and condition variables *do* work on modern
++// macOS, so a semaphore can be composed from them and block natively instead of
++// polling. Same interface as spin_semaphore/posix_semaphore.
++//
++//////////////////////////////////////////////////////////////////////////////
++
++#ifndef BOOST_INTERPROCESS_POSIX_PTHREAD_SEMAPHORE_HPP
++#define BOOST_INTERPROCESS_POSIX_PTHREAD_SEMAPHORE_HPP
++
++#ifndef BOOST_CONFIG_HPP
++#  include <boost/config.hpp>
++#endif
++#
++#if defined(BOOST_HAS_PRAGMA_ONCE)
++#  pragma once
++#endif
++
++#include <boost/interprocess/detail/config_begin.hpp>
++#include <boost/interprocess/detail/workaround.hpp>
++#include <boost/interprocess/detail/posix_time_types_wrk.hpp>
++#include <boost/interprocess/sync/posix/mutex.hpp>
++#include <boost/interprocess/sync/posix/condition.hpp>
++#include <boost/interprocess/sync/scoped_lock.hpp>
++#include <boost/cstdint.hpp>
++
++namespace boost {
++namespace interprocess {
++namespace ipcdetail {
++
++class pthread_semaphore
++{
++   pthread_semaphore(const pthread_semaphore &);
++   pthread_semaphore &operator=(const pthread_semaphore &);
++
++   public:
++   explicit pthread_semaphore(unsigned int initialCount)
++      : m_count(initialCount)
++   {}
++
++   ~pthread_semaphore()
++   {}
++
++   void post()
++   {
++      scoped_lock<posix_mutex> lock(m_mut);
++      ++m_count;
++      m_cond.notify_one();
++   }
++
++   void wait()
++   {
++      scoped_lock<posix_mutex> lock(m_mut);
++      while (m_count == 0u) {
++         m_cond.wait(lock);
++      }
++      --m_count;
++   }
++
++   bool try_wait()
++   {
++      scoped_lock<posix_mutex> lock(m_mut);
++      if (m_count == 0u) {
++         return false;
++      }
++      --m_count;
++      return true;
++   }
++
++   bool timed_wait(const boost::posix_time::ptime &abs_time)
++   {
++      scoped_lock<posix_mutex> lock(m_mut);
++      while (m_count == 0u) {
++         // A spurious wakeup or a post racing with the deadline can both land
++         // here, so re-check the counter before reporting a timeout.
++         if (!m_cond.timed_wait(lock, abs_time) && m_count == 0u) {
++            return false;
++         }
++      }
++      --m_count;
++      return true;
++   }
++
++   private:
++   posix_mutex       m_mut;
++   posix_condition   m_cond;
++   boost::uint32_t   m_count;
++};
++
++}  //namespace ipcdetail {
++}  //namespace interprocess {
++}  //namespace boost {
++
++#include <boost/interprocess/detail/config_end.hpp>
++
++#endif   //BOOST_INTERPROCESS_POSIX_PTHREAD_SEMAPHORE_HPP

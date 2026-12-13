@@ -1,0 +1,41 @@
+diff --git a/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py b/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py
+index 5750d18..1aa1c2e 100644
+--- a/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py
++++ b/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py
+@@ -91,7 +91,21 @@ the <b>Plugins</b> menu.</p>
+ 
+ 
+ def main():
+-    sys.exit(Main().main())
++    rc = Main().main()
++    if sys.platform == 'darwin':
++        # Leave immediately instead of unwinding. By this point the GUI is closed and
++        # settings are already saved -- everything after is teardown. Running it
++        # crashes: pluginlib's ClassLoaders survive to static destruction (unload()
++        # only queues instances and clears that queue from a posted Qt event, which
++        # can no longer be delivered), and ~ClassLoader then throws
++        # "mutex lock failed: Invalid argument" out of __cxa_finalize_ranges with
++        # nothing to catch it, aborting the process. Releasing those instances early
++        # is not an alternative: the libraries then really do unload, and threads
++        # still running code from them fault instead.
++        sys.stdout.flush()
++        sys.stderr.flush()
++        os._exit(rc if isinstance(rc, int) else 0)
++    sys.exit(rc)
+ 
+ 
+ if __name__ == '__main__':
+diff --git a/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py b/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py
+index bc0759b..2303ef9 100644
+--- a/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py
++++ b/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py
+@@ -54,7 +54,8 @@ class RosPyPluginProvider(CompositePluginProvider):
+         qDebug('Shutting down RosPyPluginProvider')
+         if self._spinner:
+             self._spinner.quit()
+-            joined = self._spinner.wait(msecs=self._shutdown_timeout)
++            # positional: PyQt5 names this parameter 'msecs', PySide2 names it 'time'
++            joined = self._spinner.wait(self._shutdown_timeout)
+             if not joined:
+                 qWarning('Timed out attempting to join the RclpySpinner thread')
+                 return

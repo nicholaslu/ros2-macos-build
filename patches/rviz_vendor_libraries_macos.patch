@@ -1,0 +1,127 @@
+diff --git a/src/ros2/rviz/rviz_assimp_vendor/CMakeLists.txt b/src/ros2/rviz/rviz_assimp_vendor/CMakeLists.txt
+index 1b486ba..0db7f31 100644
+--- a/src/ros2/rviz/rviz_assimp_vendor/CMakeLists.txt
++++ b/src/ros2/rviz/rviz_assimp_vendor/CMakeLists.txt
+@@ -30,6 +30,19 @@ else()
+   set(ASSIMP_C_FLAGS "-Wno-deprecated-non-prototype ${CMAKE_C_FLAGS}")
+ endif()
+ 
++set(ASSIMP_APPLE_FLAGS)
++if(APPLE)
++  # assimp's bundled zlib 1.2.x defines fdopen() as a macro on macOS, which breaks
++  # against current SDK headers; macOS ships zlib in the SDK. Also keep assimp from
++  # linking optional libraries from Homebrew, found through PATH.
++  list(APPEND ASSIMP_APPLE_FLAGS -DASSIMP_BUILD_ZLIB:BOOL=OFF)
++  # Newer Apple clang adds warnings (e.g. -Wnontrivial-memcall) to assimp 5.3.1's -Werror.
++  list(APPEND ASSIMP_APPLE_FLAGS -DASSIMP_WARNINGS_AS_ERRORS:BOOL=OFF)
++  if(DEFINED ENV{HOMEBREW_PREFIX})
++    list(APPEND ASSIMP_APPLE_FLAGS -DCMAKE_IGNORE_PREFIX_PATH=$ENV{HOMEBREW_PREFIX})
++  endif()
++endif()
++
+ ament_vendor(assimp_vendor
+   SATISFIED ${assimp_FOUND}
+   VCS_URL https://github.com/assimp/assimp.git
+@@ -39,6 +52,7 @@ ament_vendor(assimp_vendor
+     -DASSIMP_BUILD_TESTS:BOOL=OFF
+     -DASSIMP_BUILD_SAMPLES:BOOL=OFF
+     "${ASSIMP_CMAKE_FLAGS}"
++    ${ASSIMP_APPLE_FLAGS}
+     "-DCMAKE_CXX_FLAGS=${ASSIMP_CXX_FLAGS}"
+     "-DCMAKE_C_FLAGS=${ASSIMP_C_FLAGS}"
+ )
+diff --git a/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt b/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt
+index 7f60ad5..3583410 100644
+--- a/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt
++++ b/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt
+@@ -6,7 +6,9 @@ find_package(ament_cmake_vendor_package REQUIRED)
+ 
+ option(RVIZ_OGRE_VENDOR_MANGLE_NAME_OF_LIBRARIES_USED_BY_RVIZ "If enabled, append a unique name to OgreMain, OgreOverlay and OgreGLSupport." FALSE)
+ 
+-if(WIN32)
++# macOS also builds its own FreeType, so OGRE does not link one from a package
++# manager that a relocated install could not rely on.
++if(WIN32 OR APPLE)
+   set(FREETYPE_C_FLAGS "${CMAKE_C_FLAGS}")
+   if(MSVC)
+     set(FREETYPE_C_FLAGS "/wd4244 ${FREETYPE_C_FLAGS}")
+@@ -15,17 +17,31 @@ if(WIN32)
+     set(FREETYPE_C_FLAGS "/wd4996 ${FREETYPE_C_FLAGS}")
+   endif()
+ 
++  if(APPLE)
++    # FreeType's bundled zlib expects MacTypes.h to define Byte on macOS and does
++    # not build; use the SDK's zlib. Nothing from Homebrew (brotli, libpng, ...).
++    set(FREETYPE_PLATFORM_ARGS -DFT_DISABLE_ZLIB:BOOL=OFF -DFT_DISABLE_BROTLI:BOOL=ON)
++    if(DEFINED ENV{HOMEBREW_PREFIX})
++      list(APPEND FREETYPE_PLATFORM_ARGS -DCMAKE_IGNORE_PREFIX_PATH=$ENV{HOMEBREW_PREFIX})
++    endif()
++  else()
++    set(FREETYPE_PLATFORM_ARGS -DFT_DISABLE_ZLIB:BOOL=ON)
++  endif()
++
+   ament_vendor(freetype_vendor
+     VCS_URL https://github.com/freetype/freetype.git
+     VCS_VERSION VER-2-11-1
+     CMAKE_ARGS
+-      -DFT_DISABLE_ZLIB:BOOL=ON
++      ${FREETYPE_PLATFORM_ARGS}
+       -DFT_DISABLE_BZIP2:BOOL=ON
+       -DFT_DISABLE_PNG:BOOL=ON
+       -DFT_DISABLE_HARFBUZZ:BOOL=ON
+       "-DCMAKE_C_FLAGS=${FREETYPE_C_FLAGS}"
+   )
+ 
++endif()
++
++if(WIN32)
+   set(ZLIB_C_FLAGS "${ZLIB_C_FLAGS}")
+   if(MSVC)
+     set(ZLIB_C_FLAGS "/wd4267 ${ZLIB_C_FLAGS}")
+@@ -78,7 +94,13 @@ endif()
+ 
+ if(APPLE)
+   list(APPEND OGRE_CMAKE_ARGS -DOGRE_ENABLE_PRECOMPILED_HEADERS:BOOL=OFF)
+-  list(APPEND OGRE_CMAKE_ARGS -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64)
++  # A list here would be split by ExternalProject; build the host architecture only.
++  list(APPEND OGRE_CMAKE_ARGS -DCMAKE_OSX_ARCHITECTURES=${CMAKE_HOST_SYSTEM_PROCESSOR})
++  # Keep OGRE from picking up optional codecs (FreeImage, OpenEXR, ...) and a second
++  # FreeType from Homebrew, found through PATH; it uses STB and the FreeType above.
++  if(DEFINED ENV{HOMEBREW_PREFIX})
++    list(APPEND OGRE_CMAKE_ARGS -DCMAKE_IGNORE_PREFIX_PATH=$ENV{HOMEBREW_PREFIX})
++  endif()
+ endif()
+ 
+ ament_vendor(ogre_vendor
+diff --git a/src/ros2/rviz/rviz_ogre_vendor/patches/0006-macos-sdk-detection.patch b/src/ros2/rviz/rviz_ogre_vendor/patches/0006-macos-sdk-detection.patch
+new file mode 100644
+index 0000000..1867bef
+--- /dev/null
++++ b/src/ros2/rviz/rviz_ogre_vendor/patches/0006-macos-sdk-detection.patch
+@@ -0,0 +1,26 @@
++diff --git a/CMakeLists.txt b/CMakeLists.txt
++index dff54c2..8ba1442 100644
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -271,11 +271,16 @@ elseif(EMSCRIPTEN)
++ elseif (APPLE AND NOT APPLE_IOS)
++ 
++   set(XCODE_ATTRIBUTE_SDKROOT macosx)
++-  if(CMAKE_GENERATOR STREQUAL "Unix Makefiles")
++-    execute_process(COMMAND xcodebuild -version -sdk "${XCODE_ATTRIBUTE_SDKROOT}" Path | head -n 1 OUTPUT_VARIABLE CMAKE_OSX_SYSROOT)
++-    string(REGEX REPLACE "(\r?\n)+$" "" CMAKE_OSX_SYSROOT "${CMAKE_OSX_SYSROOT}")
++-  else()
++-    set(CMAKE_OSX_SYSROOT macosx)
+++  # execute_process() runs no shell, so "| head -n 1" reached xcodebuild as
+++  # arguments; Xcode 27 rejects them and CMAKE_OSX_SYSROOT became empty. Keep the
+++  # SDK CMake already chose (CMAKE_OSX_SYSROOT / SDKROOT), else ask xcrun.
+++  if(NOT CMAKE_OSX_SYSROOT)
+++    if(CMAKE_GENERATOR STREQUAL "Unix Makefiles")
+++      execute_process(COMMAND xcrun --sdk "${XCODE_ATTRIBUTE_SDKROOT}" --show-sdk-path
+++        OUTPUT_VARIABLE CMAKE_OSX_SYSROOT OUTPUT_STRIP_TRAILING_WHITESPACE)
+++    else()
+++      set(CMAKE_OSX_SYSROOT macosx)
+++    endif()
++   endif()
++ 
++   # Make sure that the OpenGL render system is selected for non-iOS Apple builds

@@ -1,0 +1,32 @@
+diff --git a/src/ros2/geometry2/tf2_ros/src/buffer.cpp b/src/ros2/geometry2/tf2_ros/src/buffer.cpp
+index 51690b1..1b0640b 100644
+--- a/src/ros2/geometry2/tf2_ros/src/buffer.cpp
++++ b/src/ros2/geometry2/tf2_ros/src/buffer.cpp
+@@ -247,12 +247,22 @@ Buffer::waitForTransform(
+ void
+ Buffer::cancel(const TransformStampedFuture & ts_future)
+ {
+-  cancelTransformableRequest(ts_future.getHandle());
+-
++  const tf2::TransformableRequestHandle request_handle = ts_future.getHandle();
++  cancelTransformableRequest(request_handle);
++
++  // The map is keyed by the timer, and a future carries the request's handle,
++  // so the request is looked up by value. Looking the request's handle up as a
++  // key found nothing, or another request's timer: the timeout stayed armed,
++  // and when it fired it called back into whoever had asked - a MessageFilter
++  // destroyed since, in RViz when a Camera display is disabled while waiting
++  // for a transform.
+   std::lock_guard<std::mutex> lock(timer_to_request_map_mutex_);
+-  auto iter = timer_to_request_map_.find(ts_future.getHandle());
+-  if (iter != timer_to_request_map_.end()) {
+-    timer_to_request_map_.erase(iter);
++  for (auto iter = timer_to_request_map_.begin(); iter != timer_to_request_map_.end(); ++iter) {
++    if (iter->second == request_handle) {
++      timer_interface_->remove(iter->first);
++      timer_to_request_map_.erase(iter);
++      break;
++    }
+   }
+ }
+ 

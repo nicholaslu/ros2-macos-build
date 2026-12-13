@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.14)
+project(ros2_macos_runtime NONE)
+find_package(ament_cmake REQUIRED)
+ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/ros2_macos_runtime.dsv.in")
+ament_package()

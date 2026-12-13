@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Turn ws/install into a self-contained, relocatable prefix.
+
+    tools/package.py <install dir> <output dir> [--python-site <site-packages>]
+
+Copies the install into <output dir>, then:
+
+  1. adds PySide2/shiboken2 from --python-site (the venv the workspace was built
+     with), the Qt plugins rqt and RViz need, and the third-party prefixes built
+     by deps/*/build.sh (--dep), with their headers and CMake files;
+  2. for every Mach-O file: resolves each dependency that is not part of macOS,
+     copies the ones outside the prefix (Homebrew, Qt) into opt/bundled/, and
+     rewrites every reference to @rpath/<name>, with LC_RPATH entries that are
+     all @loader_path-relative. Nothing then depends on DYLD_LIBRARY_PATH or on
+     the path the prefix was built or unpacked at;
+  3. re-signs what it changed (ad hoc; arm64 refuses unsigned code);
+  4. points Python shebangs at `/usr/bin/env python3`.
+
+Run tools/check_relocatable.py on the result.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import macho  # noqa: E402
+
+BUNDLED_LIB = "opt/bundled/lib"
+BUNDLED_FRAMEWORKS = "opt/bundled/Frameworks"
+QT_PLUGINS = "opt/qt5/plugins"
+# Qt plugin directories rqt and RViz use: the Cocoa platform, styles, icon and
+# image formats (SVG icons, PNG/JPEG are built into QtGui).
+QT_PLUGIN_DIRS = ("platforms", "styles", "iconengines", "imageformats", "platformthemes")
+# Never copy an interpreter into the prefix: Python must come from the user's
+# environment, and a second libpython in one process crashes.
+FORBIDDEN = ("Python.framework", "libpython")
+
+
+OVERLAY_RPATH_HOOK = """\
+# Added by ros2-macos-build (tools/package.py). macOS strips DYLD_* from
+# processes started through SIP-protected binaries such as /usr/bin/env, so
+# packages built on this prefix get rpaths instead of relying on
+# DYLD_LIBRARY_PATH: to their own lib directory, and to every directory they
+# link against. Set CMAKE_INSTALL_RPATH_USE_LINK_PATH OFF to opt out.
+if(APPLE)
+  if(NOT DEFINED CMAKE_INSTALL_RPATH_USE_LINK_PATH)
+    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON)
+  endif()
+  if(CMAKE_INSTALL_RPATH_USE_LINK_PATH)
+    list(APPEND CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
+    list(REMOVE_DUPLICATES CMAKE_INSTALL_RPATH)
+  endif()
+endif()
+"""
+
+
+def log(*args):
+    print(*args, flush=True)
+
+
+def framework_root(path):
+    """('/x/QtCore.framework', 'QtCore.framework/Versions/5/QtCore') or None."""
+    marker = ".framework/"
+    i = path.find(marker)
+    if i < 0:
+        return None
+    root = path[:i + len(".framework")]
+    return root, path[len(os.path.dirname(root)) + 1:]
+
+
+class Packager:
+    def __init__(self, src_install, out, python_site):
+        self.src = os.path.realpath(src_install)
+        self.out = os.path.realpath(out)
+        self.python_site = python_site
+        self.origin = {}        # out path -> path it was copied from
+        self.changed = set()
+        self.errors = []
+        # Build-machine prefixes and where they are in out/, for fix_build_paths.
+        self.path_map = [(self.src, self.out)]
+
+    # -- staging -----------------------------------------------------------
+
+    def stage(self):
+        if os.path.exists(self.out):
+            shutil.rmtree(self.out)
+        log(f"copying {self.src} -> {self.out}")
+        shutil.copytree(self.src, self.out, symlinks=True)
+        for path in macho.walk_machos(self.out):
+            self.origin[path] = self.src + path[len(self.out):]
+
+    def add_pyside2(self):
+        if not self.python_site:
+            return
+        dest = os.path.join(self.out, "lib", "python%d.%d" % sys.version_info[:2], "site-packages")
+        for name in ("PySide2", "shiboken2"):
+            src = os.path.join(self.python_site, name)
+            if not os.path.isdir(src):
+                self.errors.append(f"{name} not found in {self.python_site}")
+                continue
+            log(f"adding {name} from {src}")
+            target = os.path.join(dest, name)
+            shutil.copytree(src, target, symlinks=True,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "examples",
+                                                          "include", "typesystems", "glue"))
+            for path in macho.walk_machos(target):
+                self.origin[path] = src + path[len(target):]
+
+    def add_dep(self, name, prefix):
+        """Ship a third-party prefix (deps/<name>/build.sh) whole as opt/<name>.
+
+        Like an apt -dev package it brings headers and CMake/pkg-config files, so
+        overlays can build against it. A pseudo-package in colcon's index puts it
+        on CMAKE_PREFIX_PATH, PKG_CONFIG_PATH and DYLD_LIBRARY_PATH when the
+        prefix's setup script is sourced, as ament's vendor packages do.
+        """
+        prefix = os.path.realpath(prefix)
+        target = os.path.join(self.out, "opt", name)
+        self.path_map.append((prefix, target))
+        log(f"adding {name} from {prefix}")
+        shutil.copytree(prefix, target, symlinks=True,
+                        ignore=shutil.ignore_patterns("doc", "man", "__pycache__"))
+        for path in macho.walk_machos(target):
+            self.origin[path] = prefix + path[len(target):]
+        lines = [f"prepend-non-duplicate;CMAKE_PREFIX_PATH;opt/{name}"]
+        for sub in ("lib", "share"):
+            if os.path.isdir(os.path.join(target, sub, "pkgconfig")):
+                lines.append(f"prepend-non-duplicate;PKG_CONFIG_PATH;opt/{name}/{sub}/pkgconfig")
+        if os.path.isdir(os.path.join(target, "lib")):
+            # Overlays' installed binaries carry no rpath to opt/<name>/lib.
+            lines.append(f"prepend-non-duplicate;DYLD_LIBRARY_PATH;opt/{name}/lib")
+        pkg = f"{name}_macos_dep"
+        os.makedirs(os.path.join(self.out, "share", pkg), exist_ok=True)
+        with open(os.path.join(self.out, "share", pkg, "package.dsv"), "w") as f:
+            f.write("\n".join(lines) + "\n")
+        index = os.path.join(self.out, "share", "colcon-core", "packages")
+        os.makedirs(index, exist_ok=True)
+        open(os.path.join(index, pkg), "w").close()   # no dependencies
+
+    def add_qt_plugins(self, qt_prefix):
+        for sub in QT_PLUGIN_DIRS:
+            src = os.path.join(qt_prefix, "plugins", sub)
+            if not os.path.isdir(src):
+                continue
+            target = os.path.join(self.out, QT_PLUGINS, sub)
+            shutil.copytree(src, target, symlinks=True)
+            for path in macho.walk_machos(target):
+                self.origin[path] = src + path[len(target):]
+        log(f"added Qt plugins from {qt_prefix}/plugins")
+
+    # -- dependency resolution ---------------------------------------------
+
+    def expand(self, name, binary):
+        """Candidates for a load name as dyld would see it from `binary`'s origin."""
+        origin_dir = os.path.dirname(self.origin.get(binary, binary))
+        if name.startswith("@loader_path/") or name.startswith("@executable_path/"):
+            return [os.path.normpath(os.path.join(origin_dir, name.split("/", 1)[1]))]
+        if name.startswith("@rpath/"):
+            rest = name[len("@rpath/"):]
+            out = []
+            for rp in self.binaries[binary].rpaths:
+                if rp.startswith("@loader_path") or rp.startswith("@executable_path"):
+                    rp = os.path.join(origin_dir, rp.split("/", 1)[1] if "/" in rp else "")
+                out.append(os.path.normpath(os.path.join(rp, rest)))
+            return out
+        return [name]
+
+    def to_out(self, path):
+        """Map a file under the source install or an origin to its copy in out/."""
+        real = os.path.realpath(path) if os.path.exists(path) else path
+        for candidate in (path, real):
+            if candidate.startswith(self.out + "/"):
+                return candidate
+            if candidate.startswith(self.src + "/"):
+                return self.out + candidate[len(self.src):]
+        # Origins of staged files (PySide2, Qt plugins, already bundled libraries).
+        for out_path, orig in self.origin.items():
+            if orig in (path, real):
+                return out_path
+        return None
+
+    def bundle(self, path):
+        """Copy a library from outside the prefix in; return its out/ path."""
+        if any(f in path for f in FORBIDDEN):
+            raise RuntimeError(f"refusing to bundle a Python runtime: {path}")
+        fw = framework_root(path)
+        if fw:
+            root, rel = fw
+            dest_root = os.path.join(self.out, BUNDLED_FRAMEWORKS, os.path.basename(root))
+            if not os.path.exists(dest_root):
+                log(f"bundling framework {root}")
+                shutil.copytree(os.path.realpath(root), dest_root, symlinks=True,
+                                ignore=shutil.ignore_patterns("Headers", "*.prl", "*_debug*"))
+                for p in macho.walk_machos(dest_root):
+                    self.origin[p] = os.path.realpath(root) + p[len(dest_root):]
+                    self.queue.append(p)
+            return os.path.join(self.out, BUNDLED_FRAMEWORKS, rel)
+        dest = os.path.join(self.out, BUNDLED_LIB, os.path.basename(path))
+        if not os.path.exists(dest):
+            log(f"bundling {path}")
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(os.path.realpath(path), dest)
+            os.chmod(dest, 0o755)
+            self.origin[dest] = path
+            self.queue.append(dest)
+        return dest
+
+    def resolve(self, name, binary):
+        for candidate in self.expand(name, binary):
+            if not os.path.exists(candidate):
+                continue
+            mapped = self.to_out(candidate)
+            if mapped and os.path.exists(mapped):
+                # Keep the name the binary asked for (often a versioned symlink).
+                return mapped
+            if not candidate.startswith(self.out):
+                return self.bundle(candidate)
+        # Not found through the binary's own rpaths: look in the prefix by name.
+        # colcon installs carry no rpath to the dependency prefixes they linked
+        # against, so @rpath/QtCore.framework/... is found by its full rpath-relative
+        # path (frameworks) or its basename (plain libraries).
+        names = [os.path.basename(name)]
+        if name.startswith("@rpath/") and ".framework/" in name:
+            names.insert(0, name[len("@rpath/"):])
+        for d in [os.path.dirname(binary)] + self.lib_dirs():
+            for n in names:
+                p = os.path.join(d, n)
+                if os.path.exists(p):
+                    return p
+        return None
+
+    def lib_dirs(self):
+        dirs = [os.path.join(self.out, "lib"), os.path.join(self.out, BUNDLED_LIB)]
+        # libpyside2/libshiboken2 live in their Python packages; PySide2 modules and
+        # the qt_gui_cpp binding must all load that one copy.
+        site = os.path.join(self.out, "lib", "python%d.%d" % sys.version_info[:2], "site-packages")
+        dirs += [os.path.join(site, "PySide2"), os.path.join(site, "shiboken2")]
+        opt = os.path.join(self.out, "opt")
+        if os.path.isdir(opt):
+            for name in sorted(os.listdir(opt)):
+                for sub in ("lib", "lib64"):
+                    d = os.path.join(opt, name, sub)
+                    if os.path.isdir(d):
+                        dirs.append(d)
+        return dirs
+
+    # -- rewriting ----------------------------------------------------------
+
+    def ref_for(self, target):
+        """(@rpath load name, directory the rpath must reach) for an out/ file."""
+        bundled_fw = os.path.join(self.out, BUNDLED_FRAMEWORKS) + "/"
+        if target.startswith(bundled_fw):
+            return "@rpath/" + target[len(bundled_fw):], bundled_fw.rstrip("/")
+        fw = framework_root(target)
+        if fw:
+            root, rel = fw
+            return "@rpath/" + rel, os.path.dirname(root)
+        return "@rpath/" + os.path.basename(target), os.path.dirname(target)
+
+    def process(self, binary):
+        info = self.binaries[binary]
+        changes, rpath_dirs = [], []
+        for dep in info.deps:
+            if macho.is_system(dep):
+                continue
+            target = self.resolve(dep, binary)
+            if target is None:
+                self.errors.append(f"{binary[len(self.out) + 1:]}: cannot resolve {dep}")
+                continue
+            if os.path.realpath(target) == os.path.realpath(binary):
+                continue
+            ref, directory = self.ref_for(target)
+            if ref != dep:
+                changes += ["-change", dep, ref]
+            if directory not in rpath_dirs:
+                rpath_dirs.append(directory)
+        here = os.path.dirname(binary)
+        wanted = []
+        for d in rpath_dirs:
+            rel = os.path.relpath(d, here)
+            wanted.append("@loader_path" if rel == "." else "@loader_path/" + rel)
+        args = list(changes)
+        if info.install_id is not None:
+            new_id = self.ref_for(binary)[0]
+            if new_id != info.install_id:
+                args += ["-id", new_id]
+        for rp in info.rpaths:
+            if rp not in wanted:
+                args += ["-delete_rpath", rp]
+        for rp in wanted:
+            if rp not in info.rpaths:
+                args += ["-add_rpath", rp]
+        if args:
+            mode = os.stat(binary).st_mode
+            if not mode & 0o200:
+                os.chmod(binary, mode | 0o200)   # Homebrew installs files read-only
+            r = subprocess.run(["install_name_tool", *args, binary], capture_output=True, text=True)
+            if r.returncode != 0:
+                self.errors.append(f"install_name_tool {binary}: {r.stderr.strip()}")
+            self.changed.add(binary)
+
+    def relocate(self):
+        self.queue = list(macho.walk_machos(self.out))
+        self.binaries = {}
+        done = set()
+        while self.queue:
+            batch = [p for p in dict.fromkeys(self.queue) if p not in done]
+            self.queue = []
+            with ThreadPoolExecutor(8) as pool:
+                for info in pool.map(macho.read, batch):
+                    self.binaries[info.path] = info
+            for path in batch:
+                done.add(path)
+                try:
+                    self.process(path)
+                except RuntimeError as e:
+                    self.errors.append(str(e))
+        log(f"relocated {len(done)} Mach-O files, changed {len(self.changed)}")
+
+    def sign(self):
+        files = sorted(self.changed)
+        for i in range(0, len(files), 200):
+            r = subprocess.run(["codesign", "--force", "--sign", "-", *files[i:i + 200]],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                self.errors.append("codesign: " + r.stderr.strip()[:2000])
+        log(f"signed {len(files)} files")
+
+    def add_overlay_rpath_hook(self):
+        """Make workspaces built on this prefix find their libraries without DYLD_*.
+
+        macOS strips DYLD_* from processes started through SIP-protected binaries
+        such as /usr/bin/env, which the ros2 CLI and Python entry points go
+        through, so an overlay cannot rely on DYLD_LIBRARY_PATH the way a Linux
+        workspace relies on LD_LIBRARY_PATH. Every ament_cmake package loads
+        ament_cmake_core's extras, so one added there gives the overlay's
+        installed binaries rpaths to its own lib directory and to every directory
+        they linked against (this prefix, opt/*, other workspaces).
+        """
+        cmake_dir = os.path.join(self.out, "share", "ament_cmake_core", "cmake")
+        name = "ament_cmake_macos_rpath-extras.cmake"
+        with open(os.path.join(cmake_dir, name), "w") as f:
+            f.write(OVERLAY_RPATH_HOOK)
+        config = os.path.join(cmake_dir, "ament_cmake_coreConfig.cmake")
+        text = open(config).read()
+        marker = 'set(_extras "ament_cmake_core-extras.cmake;'
+        if name not in text:
+            if marker not in text:
+                raise RuntimeError(f"unexpected {config}: cannot register {name}")
+            text = text.replace(marker, marker + name + ";", 1)
+            with open(config, "w") as f:
+                f.write(text)
+        log(f"registered overlay rpath hook {name}")
+
+    def fix_setup_python(self, build_python):
+        """colcon's setup scripts try the build's Python before python3 on PATH."""
+        count = 0
+        for name in os.listdir(self.out):
+            path = os.path.join(self.out, name)
+            if not (name.startswith(("setup.", "local_setup.")) and os.path.isfile(path)):
+                continue
+            with open(path) as f:
+                text = f.read()
+            new = text.replace(f'"{build_python}"', '""').replace(f"'{build_python}'", "''")
+            if new != text:
+                with open(path, "w") as f:
+                    f.write(new)
+                count += 1
+        log(f"cleared the build Python from {count} setup scripts")
+
+    def fix_build_paths(self):
+        """Make CMake and pkg-config files independent of where the build ran.
+
+        CMake files get the install prefix as ${CMAKE_CURRENT_LIST_DIR}/<relative>.
+        A .pc file gets prefix=${pcfiledir}/<relative> and ${prefix} wherever its
+        old prefix value appeared (some point into the build tree, e.g. the
+        vendored google benchmark).
+        """
+        count = 0
+        for dirpath, _, names in os.walk(self.out):
+            for name in names:
+                if not name.endswith((".cmake", ".pc")):
+                    continue
+                path = os.path.join(dirpath, name)
+                if os.path.islink(path):
+                    continue
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        text = f.read()
+                except UnicodeDecodeError:
+                    continue
+                new = text
+                if name.endswith(".pc"):
+                    old_prefix = next((ln.split("=", 1)[1].strip() for ln in text.splitlines()
+                                       if ln.startswith("prefix=")), "")
+                    if old_prefix.startswith("/"):
+                        root = os.path.dirname(os.path.dirname(dirpath))   # <root>/lib/pkgconfig
+                        new = new.replace("prefix=" + old_prefix, "prefix=${pcfiledir}/"
+                                          + os.path.relpath(root, dirpath), 1)
+                        new = new.replace(old_prefix, "${prefix}")
+                    var = "${pcfiledir}/"
+                else:
+                    var = "${CMAKE_CURRENT_LIST_DIR}/"
+                # Longest first: a dependency prefix may lie under the source tree.
+                for src, dst in sorted(self.path_map, key=lambda m: -len(m[0])):
+                    new = new.replace(src, var + os.path.relpath(dst, dirpath))
+                if new != text:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(new)
+                    count += 1
+        log(f"made {count} CMake/pkg-config files relative to their location")
+
+    def fix_shebangs(self):
+        count = 0
+        for dirpath, _, names in os.walk(self.out):
+            for name in names:
+                path = os.path.join(dirpath, name)
+                if os.path.islink(path) or not os.path.isfile(path):
+                    continue
+                with open(path, "rb") as f:
+                    first = f.readline(512)
+                if not first.startswith(b"#!") or b"python" not in first:
+                    continue
+                if first.strip() in (b"#!/usr/bin/env python3", b"#!/usr/bin/python3"):
+                    continue
+                with open(path, "rb") as f:
+                    data = f.read()
+                with open(path, "wb") as f:
+                    f.write(b"#!/usr/bin/env python3\n" + data[len(first):])
+                count += 1
+        log(f"rewrote {count} Python shebangs")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("install")
+    ap.add_argument("out")
+    ap.add_argument("--python-site", help="site-packages holding PySide2 and shiboken2")
+    ap.add_argument("--qt-prefix", help="Qt 5 prefix whose plugins to bundle")
+    ap.add_argument("--build-python", help="interpreter the workspace was built with")
+    ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX",
+                    help="third-party prefix to ship as opt/NAME (repeatable)")
+    a = ap.parse_args()
+    p = Packager(a.install, a.out, a.python_site)
+    p.stage()
+    p.add_pyside2()
+    for spec in a.dep:
+        name, _, prefix = spec.partition("=")
+        p.add_dep(name, prefix)
+    if a.qt_prefix:
+        p.add_qt_plugins(a.qt_prefix)
+    p.relocate()
+    p.sign()
+    p.fix_shebangs()
+    p.fix_build_paths()
+    p.add_overlay_rpath_hook()
+    if a.build_python:
+        p.fix_setup_python(a.build_python)
+    if p.errors:
+        log(f"\n{len(p.errors)} problem(s):")
+        for e in p.errors[:200]:
+            log("  " + e)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

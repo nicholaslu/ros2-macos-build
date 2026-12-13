@@ -1,0 +1,3 @@
+<library path="smoke_rviz">
+  <class type="smoke_rviz::SmokePanel" base_class_type="rviz_common::Panel"><description>test</description></class>
+</library>

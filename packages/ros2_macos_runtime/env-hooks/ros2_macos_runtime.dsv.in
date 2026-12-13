@@ -1,0 +1,2 @@
+prepend-non-duplicate-if-exists;QT_PLUGIN_PATH;opt/qt5/plugins
+set-if-unset;QT_STYLE_OVERRIDE;Fusion

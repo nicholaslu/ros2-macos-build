@@ -1,0 +1,14 @@
+{
+  "names": {
+    "libcurl_vendor": {
+      "cmake-args": [
+        "-DFORCE_BUILD_VENDOR_PKG=OFF"
+      ]
+    },
+    "fastrtps": {
+      "cmake-args": [
+        "-DTHIRDPARTY_Asio=FORCE"
+      ]
+    }
+  }
+}

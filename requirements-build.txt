@@ -1,0 +1,16 @@
+# Python packages for building the workspace (setup_venv.sh installs these into
+# .venv). The interpreter is the distro's Ubuntu Python: 3.10 for Humble (22.04), 3.12 for Jazzy (24.04).
+-r requirements-runtime.txt
+catkin-pkg==1.1.0
+cmake==3.31.6
+colcon-common-extensions==0.3.0
+empy==3.3.4
+lark==1.1.1
+numpy==2.4.6; python_version >= "3.11"
+numpy==2.2.6; python_version < "3.11"
+packaging==26.3
+# Ubuntu's setuptools (24.04: 68.1.2, 22.04: 59.6.0); ament_python packages are tested against it there.
+setuptools==68.1.2; python_version >= "3.11"
+setuptools==59.6.0; python_version < "3.11"
+vcstool==0.3.0
+wheel==0.47.0

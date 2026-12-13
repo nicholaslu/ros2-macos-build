@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Eigen 3.4.0 (Ubuntu 24.04: libeigen3-dev 3.4.0). Header-only; installs the
+# Eigen3 CMake config used through eigen3_cmake_module.
+source "$(dirname "$0")/../common.sh"
+tgz="$(fetch https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz \
+  8586084f71f9bde545ee7fa6d00288b264a2b7ac3607b974e54d13e7162c1c72)"
+unpack "$tgz" "$DEPS/src/eigen"
+# Only the headers and the CMake/pkg-config files: no tests, docs, BLAS/LAPACK
+# or the Fortran probe that would otherwise run.
+cmake_install "$DEPS/src/eigen" "$DEPS/eigen" \
+  -DBUILD_TESTING=OFF -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_PKGCONFIG=ON \
+  -DCMAKE_Fortran_COMPILER=NOTFOUND -DEIGEN_TEST_NOQT=ON

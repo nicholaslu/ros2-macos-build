@@ -1,0 +1,5 @@
+ws/
+out/
+__pycache__/
+.venv/
+.deps/

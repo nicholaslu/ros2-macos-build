@@ -1,0 +1,460 @@
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/CMakeLists.txt b/src/ros-perception/vision_opencv/cv_bridge/CMakeLists.txt
+index 942cb0f..c9f7fa2 100644
+--- a/src/ros-perception/vision_opencv/cv_bridge/CMakeLists.txt
++++ b/src/ros-perception/vision_opencv/cv_bridge/CMakeLists.txt
+@@ -19,7 +19,7 @@ if(ANDROID)
+ endif()
+ 
+ if(CV_BRIDGE_DISABLE_PYTHON)
+-  find_package(Boost REQUIRED)
++  # Boost was only used for an unused <boost/endian/conversion.hpp> include.
+   set(boost_python_target "")
+ else()
+   find_package(Python3 REQUIRED COMPONENTS Development NumPy)
+@@ -60,11 +60,15 @@ if(NOT OpenCV_FOUND)
+   )
+ endif()
+ 
+-if(NOT CV_BRIDGE_DISABLE_PYTHON)
+-  ament_python_install_package(${PROJECT_NAME}
+-    PACKAGE_DIR python/${PROJECT_NAME}
+-  )
+-endif()
++# Install the Python package unconditionally. CV_BRIDGE_DISABLE_PYTHON only means the
++# Boost.Python extension is not built -- here because Homebrew's Boost.Python targets
++# python@3.14 while this workspace runs a 3.11 venv -- and it used to take the whole
++# Python package with it, so `from cv_bridge import CvBridge` failed outright. The
++# five helpers the extension provides are reimplemented in boost_fallback.py, and
++# _boost.py picks whichever of the two is present.
++ament_python_install_package(${PROJECT_NAME}
++  PACKAGE_DIR python/${PROJECT_NAME}
++)
+ 
+ add_subdirectory(src)
+ 
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/cmake/cv_bridge-extras.cmake.in b/src/ros-perception/vision_opencv/cv_bridge/cmake/cv_bridge-extras.cmake.in
+index c543979..38b364d 100644
+--- a/src/ros-perception/vision_opencv/cv_bridge/cmake/cv_bridge-extras.cmake.in
++++ b/src/ros-perception/vision_opencv/cv_bridge/cmake/cv_bridge-extras.cmake.in
+@@ -3,8 +3,8 @@ set(OpenCV_VERSION_MAJOR @OpenCV_VERSION_MAJOR@)
+ set(OpenCV_VERSION_MINOR @OpenCV_VERSION_MINOR@)
+ set(OpenCV_VERSION_PATCH @OpenCV_VERSION_PATCH@)
+ set(OpenCV_SHARED @OpenCV_SHARED@)
+-set(OpenCV_CONFIG_PATH @OpenCV_CONFIG_PATH@)
+-set(OpenCV_INSTALL_PATH @OpenCV_INSTALL_PATH@)
++# OpenCV_CONFIG_PATH and OpenCV_INSTALL_PATH are not recorded: they are the
++# build machine's paths, nothing reads them, and OpenCVConfig.cmake sets both.
+ set(OpenCV_LIB_COMPONENTS @OpenCV_LIB_COMPONENTS@)
+ set(OpenCV_USE_MANGLED_PATHS @OpenCV_USE_MANGLED_PATHS@)
+ set(OpenCV_MODULES_SUFFIX @OpenCV_MODULES_SUFFIX@)
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/__init__.py b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/__init__.py
+index e887f6b..95726ea 100644
+--- a/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/__init__.py
++++ b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/__init__.py
+@@ -3,6 +3,6 @@ from .core import CvBridge, CvBridgeError
+ # python bindings
+ # This try is just to satisfy doc jobs that are built differently.
+ try:
+-    from cv_bridge.boost.cv_bridge_boost import cvtColorForDisplay, getCvType
++    from cv_bridge._boost import cvtColorForDisplay, getCvType
+ except ImportError:
+     pass
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/_boost.py b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/_boost.py
+new file mode 100644
+index 0000000..7c7d1ee
+--- /dev/null
++++ b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/_boost.py
+@@ -0,0 +1,24 @@
++"""Resolve the five cv_bridge_boost helpers, whichever way they are available.
++
++The Boost.Python extension is preferred when it was built. It is not built here --
++Homebrew's Boost.Python targets python@3.14 while this workspace runs a 3.11 venv, so
++the overlay sets CV_BRIDGE_DISABLE_PYTHON=ON -- and boost_fallback reimplements the
++same five functions on cv2 and numpy instead.
++"""
++
++try:
++    from cv_bridge.boost.cv_bridge_boost import (  # noqa: F401
++        CV_MAT_CNWrap,
++        CV_MAT_DEPTHWrap,
++        cvtColor2,
++        cvtColorForDisplay,
++        getCvType,
++    )
++except ImportError:
++    from cv_bridge.boost_fallback import (  # noqa: F401
++        CV_MAT_CNWrap,
++        CV_MAT_DEPTHWrap,
++        cvtColor2,
++        cvtColorForDisplay,
++        getCvType,
++    )
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/boost_fallback.py b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/boost_fallback.py
+new file mode 100644
+index 0000000..dcfb30c
+--- /dev/null
++++ b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/boost_fallback.py
+@@ -0,0 +1,303 @@
++"""Pure-Python stand-ins for the cv_bridge_boost extension module.
++
++cv_bridge's Python side delegates five small helpers to a Boost.Python extension.
++That extension cannot be built here: Homebrew compiles Boost.Python against
++python@3.14 while this workspace runs a 3.11 virtualenv, so the overlay is built with
++CV_BRIDGE_DISABLE_PYTHON=ON. This module reimplements the five helpers on top of cv2
++and numpy, which are already in the venv, so `from cv_bridge import CvBridge` works
++without Boost at all.
++
++Everything here follows the C++ in cv_bridge/src/cv_bridge.cpp and src/module.cpp --
++the encoding table, the conversion-code map, and the depth-scaling rules are ported
++directly rather than reinvented. Errors are raised as RuntimeError because that is
++what core.py catches and rewraps into CvBridgeError.
++"""
++
++import re
++
++import cv2
++
++# OpenCV type layout: the low bits hold the depth, the rest the channel count minus
++# one. Mirrors CV_MAT_DEPTH / CV_MAT_CN / CV_MAKETYPE.
++#
++# The width of the depth field is NOT fixed: OpenCV 4 shifts by 3, OpenCV 5 by 5,
++# having widened depth to make room for new types. Derive it from cv2 instead of
++# hardcoding, or every type value comes out wrong against the installed OpenCV --
++# CV_8UC3 is 16 under the old layout and 64 under the new one. CV_8UC2 is
++# (2 - 1) << CV_CN_SHIFT with a depth field of zero, so its bit length gives the shift.
++CV_CN_SHIFT = cv2.CV_8UC2.bit_length() - 1
++CV_DEPTH_MAX = 1 << CV_CN_SHIFT
++CV_MAT_DEPTH_MASK = CV_DEPTH_MAX - 1
++CV_MAT_CN_MASK = (512 - 1) << CV_CN_SHIFT
++
++CV_8U = cv2.CV_8U
++CV_8S = cv2.CV_8S
++CV_16U = cv2.CV_16U
++CV_16S = cv2.CV_16S
++CV_32S = cv2.CV_32S
++CV_32F = cv2.CV_32F
++CV_64F = cv2.CV_64F
++
++_DEPTH_STR_TO_INT = {
++    '8U': CV_8U, '8S': CV_8S, '16U': CV_16U, '16S': CV_16S,
++    '32S': CV_32S, '32F': CV_32F, '64F': CV_64F,
++}
++
++_GENERIC_WITH_CHANNELS = re.compile(r'^(8U|8S|16U|16S|32S|32F|64F)C([0-9]+)$')
++_GENERIC_SINGLE = re.compile(r'^(8U|8S|16U|16S|32S|32F|64F)$')
++
++
++def _make_type(depth, channels):
++    return (depth & CV_MAT_DEPTH_MASK) + ((channels - 1) << CV_CN_SHIFT)
++
++
++def CV_MAT_DEPTHWrap(flags):  # noqa: N802 - name fixed by the extension it replaces
++    """Depth field of an OpenCV type."""
++    return flags & CV_MAT_DEPTH_MASK
++
++
++def CV_MAT_CNWrap(flags):  # noqa: N802 - name fixed by the extension it replaces
++    """Channel count of an OpenCV type."""
++    return ((flags & CV_MAT_CN_MASK) >> CV_CN_SHIFT) + 1
++
++
++# Named encodings, in the order cv_bridge.cpp checks them.
++_NAMED_TYPES = {
++    'bgr8': _make_type(CV_8U, 3), 'rgb8': _make_type(CV_8U, 3),
++    'mono8': _make_type(CV_8U, 1), 'mono16': _make_type(CV_16U, 1),
++    'bgr16': _make_type(CV_16U, 3), 'rgb16': _make_type(CV_16U, 3),
++    'bgra8': _make_type(CV_8U, 4), 'rgba8': _make_type(CV_8U, 4),
++    'bgra16': _make_type(CV_16U, 4), 'rgba16': _make_type(CV_16U, 4),
++    # Bayer is a single channel until it is demosaiced.
++    'bayer_rggb8': _make_type(CV_8U, 1), 'bayer_bggr8': _make_type(CV_8U, 1),
++    'bayer_gbrg8': _make_type(CV_8U, 1), 'bayer_grbg8': _make_type(CV_8U, 1),
++    'bayer_rggb16': _make_type(CV_16U, 1), 'bayer_bggr16': _make_type(CV_16U, 1),
++    'bayer_gbrg16': _make_type(CV_16U, 1), 'bayer_grbg16': _make_type(CV_16U, 1),
++    'yuv422': _make_type(CV_8U, 2), 'yuv422_yuy2': _make_type(CV_8U, 2),
++}
++
++_MONO = ('mono8', 'mono16')
++_COLOR = ('bgr8', 'bgra8', 'rgb8', 'rgba8', 'bgr16', 'bgra16', 'rgb16', 'rgba16')
++_BAYER = ('bayer_rggb8', 'bayer_bggr8', 'bayer_gbrg8', 'bayer_grbg8',
++          'bayer_rggb16', 'bayer_bggr16', 'bayer_gbrg16', 'bayer_grbg16')
++
++
++def getCvType(encoding):  # noqa: N802 - name fixed by the extension it replaces
++    """OpenCV type for a ROS image encoding, named or generic ("16UC3")."""
++    try:
++        return _NAMED_TYPES[encoding]
++    except KeyError:
++        pass
++
++    match = _GENERIC_WITH_CHANNELS.match(encoding)
++    if match:
++        return _make_type(_DEPTH_STR_TO_INT[match.group(1)], int(match.group(2)))
++
++    match = _GENERIC_SINGLE.match(encoding)
++    if match:
++        return _make_type(_DEPTH_STR_TO_INT[match.group(1)], 1)
++
++    raise RuntimeError('Unrecognized image encoding [%s]' % encoding)
++
++
++def _num_channels(encoding):
++    return CV_MAT_CNWrap(getCvType(encoding))
++
++
++def _bit_depth(encoding):
++    depth = CV_MAT_DEPTHWrap(getCvType(encoding))
++    return {CV_8U: 8, CV_8S: 8, CV_16U: 16, CV_16S: 16,
++            CV_32S: 32, CV_32F: 32, CV_64F: 64}[depth]
++
++
++# Colour families, matching the Encoding enum in cv_bridge.cpp.
++_INVALID, _GRAY, _RGB, _BGR, _RGBA, _BGRA, _YUV422, _YUV422_YUY2 = range(-1, 7)
++_BAYER_RGGB, _BAYER_BGGR, _BAYER_GBRG, _BAYER_GRBG = range(7, 11)
++
++_FAMILY = {
++    'mono8': _GRAY, 'mono16': _GRAY,
++    'bgr8': _BGR, 'bgr16': _BGR,
++    'rgb8': _RGB, 'rgb16': _RGB,
++    'bgra8': _BGRA, 'bgra16': _BGRA,
++    'rgba8': _RGBA, 'rgba16': _RGBA,
++    'yuv422': _YUV422, 'yuv422_yuy2': _YUV422_YUY2,
++    'bayer_rggb8': _BAYER_RGGB, 'bayer_rggb16': _BAYER_RGGB,
++    'bayer_bggr8': _BAYER_BGGR, 'bayer_bggr16': _BAYER_BGGR,
++    'bayer_gbrg8': _BAYER_GBRG, 'bayer_gbrg16': _BAYER_GBRG,
++    'bayer_grbg8': _BAYER_GRBG, 'bayer_grbg16': _BAYER_GRBG,
++}
++
++_SAME_FORMAT = -1
++
++
++def _conversion_codes():
++    codes = {(family, family): [_SAME_FORMAT]
++             for family in (_GRAY, _RGB, _BGR, _RGBA, _BGRA, _YUV422)}
++    codes.update({
++        (_GRAY, _RGB): [cv2.COLOR_GRAY2RGB],
++        (_GRAY, _BGR): [cv2.COLOR_GRAY2BGR],
++        (_GRAY, _RGBA): [cv2.COLOR_GRAY2RGBA],
++        (_GRAY, _BGRA): [cv2.COLOR_GRAY2BGRA],
++
++        (_RGB, _GRAY): [cv2.COLOR_RGB2GRAY],
++        (_RGB, _BGR): [cv2.COLOR_RGB2BGR],
++        (_RGB, _RGBA): [cv2.COLOR_RGB2RGBA],
++        (_RGB, _BGRA): [cv2.COLOR_RGB2BGRA],
++
++        (_BGR, _GRAY): [cv2.COLOR_BGR2GRAY],
++        (_BGR, _RGB): [cv2.COLOR_BGR2RGB],
++        (_BGR, _RGBA): [cv2.COLOR_BGR2RGBA],
++        (_BGR, _BGRA): [cv2.COLOR_BGR2BGRA],
++
++        (_RGBA, _GRAY): [cv2.COLOR_RGBA2GRAY],
++        (_RGBA, _RGB): [cv2.COLOR_RGBA2RGB],
++        (_RGBA, _BGR): [cv2.COLOR_RGBA2BGR],
++        (_RGBA, _BGRA): [cv2.COLOR_RGBA2BGRA],
++
++        (_BGRA, _GRAY): [cv2.COLOR_BGRA2GRAY],
++        (_BGRA, _RGB): [cv2.COLOR_BGRA2RGB],
++        (_BGRA, _BGR): [cv2.COLOR_BGRA2BGR],
++        (_BGRA, _RGBA): [cv2.COLOR_BGRA2RGBA],
++
++        (_YUV422, _GRAY): [cv2.COLOR_YUV2GRAY_UYVY],
++        (_YUV422, _RGB): [cv2.COLOR_YUV2RGB_UYVY],
++        (_YUV422, _BGR): [cv2.COLOR_YUV2BGR_UYVY],
++        (_YUV422, _RGBA): [cv2.COLOR_YUV2RGBA_UYVY],
++        (_YUV422, _BGRA): [cv2.COLOR_YUV2BGRA_UYVY],
++
++        (_YUV422_YUY2, _GRAY): [cv2.COLOR_YUV2GRAY_YUY2],
++        (_YUV422_YUY2, _RGB): [cv2.COLOR_YUV2RGB_YUY2],
++        (_YUV422_YUY2, _BGR): [cv2.COLOR_YUV2BGR_YUY2],
++        (_YUV422_YUY2, _RGBA): [cv2.COLOR_YUV2RGBA_YUY2],
++        (_YUV422_YUY2, _BGRA): [cv2.COLOR_YUV2BGRA_YUY2],
++
++        # The Bayer pattern names are deliberately crossed: ROS names the pattern by
++        # its top-left 2x2 block, OpenCV by the second pixel of the first row.
++        (_BAYER_RGGB, _GRAY): [cv2.COLOR_BayerBG2GRAY],
++        (_BAYER_RGGB, _RGB): [cv2.COLOR_BayerBG2RGB],
++        (_BAYER_RGGB, _BGR): [cv2.COLOR_BayerBG2BGR],
++
++        (_BAYER_BGGR, _GRAY): [cv2.COLOR_BayerRG2GRAY],
++        (_BAYER_BGGR, _RGB): [cv2.COLOR_BayerRG2RGB],
++        (_BAYER_BGGR, _BGR): [cv2.COLOR_BayerRG2BGR],
++
++        (_BAYER_GBRG, _GRAY): [cv2.COLOR_BayerGR2GRAY],
++        (_BAYER_GBRG, _RGB): [cv2.COLOR_BayerGR2RGB],
++        (_BAYER_GBRG, _BGR): [cv2.COLOR_BayerGR2BGR],
++
++        (_BAYER_GRBG, _GRAY): [cv2.COLOR_BayerGB2GRAY],
++        (_BAYER_GRBG, _RGB): [cv2.COLOR_BayerGB2RGB],
++        (_BAYER_GRBG, _BGR): [cv2.COLOR_BayerGB2BGR],
++    })
++    return codes
++
++
++_CONVERSION_CODES = None
++
++
++def _get_conversion_code(src_encoding, dst_encoding):
++    global _CONVERSION_CODES
++    if _CONVERSION_CODES is None:
++        _CONVERSION_CODES = _conversion_codes()
++
++    src_family = _FAMILY.get(src_encoding, _INVALID)
++    dst_family = _FAMILY.get(dst_encoding, _INVALID)
++
++    def is_color_format(encoding):
++        return (encoding in _COLOR or encoding in _MONO or encoding in _BAYER or
++                encoding in ('yuv422', 'yuv422_yuy2'))
++
++    src_is_color = is_color_format(src_encoding)
++    dst_is_color = is_color_format(dst_encoding)
++    same_channels = _num_channels(src_encoding) == _num_channels(dst_encoding)
++
++    # Without colour information in the source only a depth change is meaningful.
++    if not src_is_color:
++        if dst_is_color:
++            raise RuntimeError(
++                '[%s] is not a color format. but [%s] is. The conversion does not make sense'
++                % (src_encoding, dst_encoding))
++        if not same_channels:
++            raise RuntimeError('[%s] and [%s] do not have the same number of channel'
++                               % (src_encoding, dst_encoding))
++        return [_SAME_FORMAT]
++
++    if not dst_is_color:
++        if not same_channels:
++            raise RuntimeError(
++                '[%s] is a color format but [%s] is not so they must have the same OpenCV '
++                'type, CV_8UC3, CV16UC1 ....' % (src_encoding, dst_encoding))
++        return [_SAME_FORMAT]
++
++    try:
++        codes = list(_CONVERSION_CODES[(src_family, dst_family)])
++    except KeyError:
++        raise RuntimeError('Unsupported conversion from [%s] to [%s]'
++                           % (src_encoding, dst_encoding))
++
++    # A depth change on top of a colour change needs a second, scaling pass.
++    if (_bit_depth(src_encoding) != _bit_depth(dst_encoding) and src_family != dst_family):
++        codes.append(_SAME_FORMAT)
++
++    return codes
++
++
++_CV_DEPTH_TO_NUMPY = {
++    CV_8U: 'uint8', CV_8S: 'int8', CV_16U: 'uint16', CV_16S: 'int16',
++    CV_32S: 'int32', CV_32F: 'float32', CV_64F: 'float64',
++}
++
++
++def cvtColor2(image, src_encoding, dst_encoding):  # noqa: N802 - name fixed by the extension
++    """Convert between two ROS image encodings, colour and depth alike."""
++    for code in _get_conversion_code(src_encoding, dst_encoding):
++        if code == _SAME_FORMAT:
++            src_depth = _bit_depth(src_encoding)
++            dst_depth = _bit_depth(dst_encoding)
++            dtype = _CV_DEPTH_TO_NUMPY[CV_MAT_DEPTHWrap(getCvType(dst_encoding))]
++            # Scale between the 8-bit and 16-bit ranges the way convertTo() does --
++            # note it rounds, where a bare astype() would truncate.
++            if src_depth == 8 and dst_depth == 16:
++                scale = 65535.0 / 255.0
++            elif src_depth == 16 and dst_depth == 8:
++                scale = 255.0 / 65535.0
++            else:
++                scale = None
++            if scale is None:
++                image = image.astype(dtype)
++            else:
++                import numpy as np
++                image = np.rint(image.astype('float64') * scale).astype(dtype)
++        else:
++            image = cv2.cvtColor(image, code)
++    return image
++
++
++def cvtColorForDisplay(source, encoding_in, encoding_out,  # noqa: N802 - name fixed
++                       do_dynamic_scaling=False, min_image_value=0.0,
++                       max_image_value=0.0):
++    """Best-effort colour conversion for display.
++
++    Only the paths cv_bridge's Python side actually uses are implemented: a plain
++    conversion, plus the dynamic scaling that float and 16-bit images need to be
++    viewable as 8-bit. Anything else raises rather than returning something wrong.
++    """
++    import numpy as np
++
++    image = source
++    if encoding_in in ('32FC1', '64FC1') or do_dynamic_scaling:
++        image = image.astype('float64')
++        if do_dynamic_scaling or max_image_value == 0.0:
++            finite = image[np.isfinite(image)]
++            low = float(finite.min()) if finite.size else 0.0
++            high = float(finite.max()) if finite.size else 1.0
++        else:
++            low, high = float(min_image_value), float(max_image_value)
++        span = (high - low) or 1.0
++        image = np.clip((image - low) / span, 0.0, 1.0)
++        image = (image * 255.0).astype('uint8')
++        encoding_in = 'mono8'
++
++    if not encoding_out or encoding_out == encoding_in:
++        return image
++    return cvtColor2(image, encoding_in, encoding_out)
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/core.py b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/core.py
+index 43797b4..4fe1c07 100644
+--- a/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/core.py
++++ b/src/ros-perception/vision_opencv/cv_bridge/python/cv_bridge/core.py
+@@ -89,11 +89,11 @@ class CvBridge(object):
+         return '%sC%d' % (self.numpy_type_to_cvtype[dtype.name], n_channels)
+ 
+     def cvtype2_to_dtype_with_channels(self, cvtype):
+-        from cv_bridge.boost.cv_bridge_boost import CV_MAT_CNWrap, CV_MAT_DEPTHWrap
++        from cv_bridge._boost import CV_MAT_CNWrap, CV_MAT_DEPTHWrap
+         return self.cvdepth_to_numpy_depth[CV_MAT_DEPTHWrap(cvtype)], CV_MAT_CNWrap(cvtype)
+ 
+     def encoding_to_cvtype2(self, encoding):
+-        from cv_bridge.boost.cv_bridge_boost import getCvType
++        from cv_bridge._boost import getCvType
+ 
+         try:
+             return getCvType(encoding)
+@@ -135,7 +135,7 @@ class CvBridge(object):
+         if desired_encoding == 'passthrough':
+             return im
+ 
+-        from cv_bridge.boost.cv_bridge_boost import cvtColor2
++        from cv_bridge._boost import cvtColor2
+ 
+         try:
+             res = cvtColor2(im, 'bgr8', desired_encoding)
+@@ -188,7 +188,7 @@ class CvBridge(object):
+         if desired_encoding == 'passthrough':
+             return im
+ 
+-        from cv_bridge.boost.cv_bridge_boost import cvtColor2
++        from cv_bridge._boost import cvtColor2
+ 
+         try:
+             res = cvtColor2(im, img_msg.encoding, desired_encoding)
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/src/CMakeLists.txt b/src/ros-perception/vision_opencv/cv_bridge/src/CMakeLists.txt
+index 76ccfd9..49ed652 100644
+--- a/src/ros-perception/vision_opencv/cv_bridge/src/CMakeLists.txt
++++ b/src/ros-perception/vision_opencv/cv_bridge/src/CMakeLists.txt
+@@ -18,7 +18,6 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
+   rclcpp::rclcpp
+ )
+ target_link_libraries(${PROJECT_NAME} PRIVATE
+-  Boost::headers
+   rcpputils::rcpputils)
+ 
+ install(TARGETS ${PROJECT_NAME} EXPORT export_${PROJECT_NAME}
+diff --git a/src/ros-perception/vision_opencv/cv_bridge/src/cv_bridge.cpp b/src/ros-perception/vision_opencv/cv_bridge/src/cv_bridge.cpp
+index dd11c78..a2881a6 100644
+--- a/src/ros-perception/vision_opencv/cv_bridge/src/cv_bridge.cpp
++++ b/src/ros-perception/vision_opencv/cv_bridge/src/cv_bridge.cpp
+@@ -36,7 +36,6 @@
+ 
+ #include <cv_bridge/cv_bridge.hpp>
+ #include <cv_bridge/rgb_colors.hpp>
+-#include <boost/endian/conversion.hpp>
+ #include <opencv2/imgcodecs.hpp>
+ #include <opencv2/imgproc/imgproc.hpp>
+ #include <sensor_msgs/image_encodings.hpp>

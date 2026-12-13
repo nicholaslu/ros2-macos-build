@@ -1,0 +1,16 @@
+diff --git a/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt b/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt
+index bd493da..0d6e934 100644
+--- a/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt
++++ b/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt
+@@ -69,7 +69,10 @@ macro(build_pykdl)
+     DIRECTORY "${python_orocos_kdl_SOURCE_DIR}/python_orocos_kdl"
+     DEFINITION PYTHON_SITE_PACKAGES_INSTALL_DIR)
+ 
+-  # Make an environment hook matching where it got installed
++  # Make an environment hook matching where it got installed. PyKDL reports an
++  # absolute path (under CMAKE_INSTALL_PREFIX); the hook must be relative to the
++  # prefix, or PYTHONPATH points at the build machine once the install is moved.
++  file(RELATIVE_PATH pykdl_install_dir "${CMAKE_INSTALL_PREFIX}" "${pykdl_install_dir}")
+   set(_backup_PYTHON_INSTALL_DIR "${PYTHON_INSTALL_DIR}")
+   set(PYTHON_INSTALL_DIR "${pykdl_install_dir}")
+   _ament_cmake_python_register_environment_hook()

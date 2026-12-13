@@ -1,0 +1,22 @@
+# Python packages the prebuilt prefix needs at run time (ros2 CLI, launch, rclpy
+# messages, rqt). Install into a venv of the distro's Python (3.10 Humble, 3.12 Jazzy); see README.
+argcomplete==3.7.2
+catkin-pkg==1.1.0
+docutils==0.23
+empy==3.3.4
+importlib_metadata==9.0.0
+lark==1.1.1
+matplotlib==3.11.1; python_version >= "3.11"
+matplotlib==3.10.9; python_version < "3.11"
+netifaces==0.11.0
+numpy==2.4.6; python_version >= "3.11"
+numpy==2.2.6; python_version < "3.11"   # NumPy 2.3+ needs Python 3.11
+# cv_bridge's Python API (pure-Python fallback, no Boost) converts through cv2
+opencv-python==5.0.0.93
+packaging==26.3
+psutil==7.2.2
+pydot==4.0.1
+pyparsing==3.3.2
+python-dateutil==2.9.0.post0
+PyYAML==6.0.3
+typing_extensions==4.16.0

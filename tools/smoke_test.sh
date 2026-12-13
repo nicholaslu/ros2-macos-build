@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Run a packaged prefix the way a user who downloaded it would, and check it works.
+#
+#   tools/smoke_test.sh <prefix> <python venv> [--gui] [--overlay]
+#
+# The tests run under sandbox-exec with reads denied for Homebrew (except the
+# Python the venv was made from and the formulae it links), the build tree,
+# and any other ROS install on this machine, and with DYLD_LIBRARY_PATH unset:
+# whatever the prefix still needed from those places fails to load here.
+# --gui also starts rviz2 for a few seconds (opens a window).
+# --overlay also builds tools/overlay (messages, C++ and Python nodes, OpenCV,
+# an RViz plugin) on top of the prefix and runs it, as a user's workspace would;
+# the venv then needs the build tools too (requirements-build.txt).
+set -uo pipefail
+
+PREFIX="$(cd "$1" && pwd -P)"
+VENV="$(cd "$2" && pwd -P)"
+GUI="" OVERLAY=""
+for arg in "${@:3}"; do
+  case $arg in
+    --gui) GUI=--gui ;;
+    --overlay) OVERLAY="$(cd "$(dirname "${BASH_SOURCE[0]}")/overlay" && pwd -P)" ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+BREW="${HOMEBREW_PREFIX:-/opt/homebrew}"
+
+# The interpreter behind the venv, and the Homebrew formulae it links.
+PY_REAL="$(cd "$(dirname "$(readlink -f "$VENV/bin/python3")")/.." && pwd -P)"
+PY_FORMULA="$(sed -n 's|^home = .*/opt/\([^/]*\)/.*|\1|p;s|^home = .*/Cellar/\([^/]*\)/.*|\1|p' "$VENV/pyvenv.cfg" | head -1)"
+
+allow=""
+if [[ "$PY_REAL" == "$BREW"/* && -n "$PY_FORMULA" ]]; then
+  # brew is often not on PATH in non-login shells (ssh host cmd)
+  BREW_CMD="$(command -v brew || echo "$BREW/bin/brew")"
+  deps="$("$BREW_CMD" deps "$PY_FORMULA")" || { echo "cannot list deps of $PY_FORMULA" >&2; exit 2; }
+  for f in "$PY_FORMULA" $deps; do
+    allow+="(subpath \"$BREW/Cellar/$f\") (subpath \"$BREW/opt/$f\") "
+  done
+fi
+
+PROFILE="$(mktemp -t ros2-smoke).sb"
+cat > "$PROFILE" <<EOF
+(version 1)
+(allow default)
+(deny file-read* (subpath "$BREW") (subpath "$ROOT/ws") (subpath "$ROOT/.venv") (subpath "$ROOT/.deps") (subpath "$HOME/Developer/ros2_jazzy")
+                 (subpath "$HOME/Developer/pyside2") (subpath "$HOME/Developer/.jazzy")
+                 (subpath "$HOME/Developer/jazzy_ws"))
+(allow file-read* $allow)
+(allow file-read-metadata (literal "$BREW") (literal "$BREW/opt") (literal "$BREW/Cellar"))
+EOF
+
+RUNNER="$(mktemp -t ros2-smoke).sh"
+cat > "$RUNNER" <<'EOS'
+set -uo pipefail
+# colcon/ament setup scripts read unset variables; users do not run them under -u.
+set +u
+source "$VENV/bin/activate"
+source "$PREFIX/setup.bash"
+set -u
+unset DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
+# Nodes left over from an earlier run share the graph and skew discovery.
+if pgrep -f "$PREFIX/" >/dev/null; then
+  echo "processes from $PREFIX are still running; stop them first:" >&2
+  pgrep -fl "$PREFIX/" >&2
+  exit 2
+fi
+# "ros2 run" does not pass signals on to the node it starts, so kill()ing it or
+# its alarm leaves the node running: stop everything started from the prefix.
+cleanup() { pkill -f "$PREFIX/"; pkill -f "$WORK/"; sleep 1; pkill -9 -f "$PREFIX/"; pkill -9 -f "$WORK/"; }
+trap cleanup EXIT
+export ROS_DOMAIN_ID=$((RANDOM % 100 + 1)) ROS_LOG_DIR="$WORK/log" HOME="$WORK"
+cd "$WORK"
+# perl's alarm: GNU timeout lives in Homebrew, which is denied here.
+limit() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
+pass=0 fail=0
+check() {  # check <name> <command...>
+  local name=$1; shift
+  if out=$("$@" 2>&1); then echo "PASS  $name"; pass=$((pass+1))
+  else echo "FAIL  $name"; echo "$out" | tail -15 | sed 's/^/      /'; fail=$((fail+1)); fi
+}
+
+# Read something that exists on every Homebrew install; qt@5 may simply be absent.
+# (No -e test first: inside the sandbox the file is invisible either way.)
+check "no Homebrew/build paths readable" bash -c "! head -c1 $BREW/bin/brew >/dev/null 2>&1"
+check "rclpy node" python3 -c "import rclpy; rclpy.init(); n=rclpy.create_node('smoke'); print(n.get_name()); rclpy.shutdown()"
+check "ros2 pkg list" bash -c "test \$(ros2 pkg list | wc -l) -gt 200"
+
+ros2 run demo_nodes_cpp talker > talker.log 2>&1 & tp=$!
+check "C++ talker -> topic echo" limit 20 ros2 topic echo --once /chatter std_msgs/msg/String
+check "C++ talker -> Python listener" bash -c "perl -e 'alarm 12; exec @ARGV' ros2 run demo_nodes_py listener > listener.log 2>&1; grep -q 'I heard' listener.log"
+# Stop the recorder with SIGINT like Ctrl-C: metadata.yaml is written on shutdown.
+# A background job of a non-interactive shell starts with SIGINT ignored, and
+# Python keeps it ignored, so perl restores the default before exec. alarm is a
+# last resort so a recorder that ignores SIGINT fails the check, not the run.
+# Count from the subscription: startup is slow on a cold cache, and "Recording..."
+# can be printed before discovery has found the topic. talker is 1 Hz.
+check "rosbag2 record + info" bash -c "perl -e '\$SIG{INT}=\"DEFAULT\"; alarm 60; exec @ARGV' ros2 bag record -o bag /chatter >bag.log 2>&1 & r=\$!; for i in \$(seq 40); do grep -q 'Subscribed to topic' bag.log && break; sleep 1; done; sleep 4; kill -INT \$r; wait \$r; ros2 bag info bag | grep -E 'Messages: +[1-9]'"
+kill $tp 2>/dev/null; wait $tp 2>/dev/null
+
+check "tf2 static transform" bash -c "perl -e 'alarm 4; exec @ARGV' ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
+check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl -e 'alarm 60; exec @ARGV' rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
+check "PyKDL (built for this Python)" python3 -c "import PyKDL; print(PyKDL.Vector(1,2,3).Norm())"
+check "cv_bridge (Python fallback)" python3 -c "from cv_bridge import CvBridge; import numpy as np; m=CvBridge().cv2_to_imgmsg(np.zeros((4,4,3),np.uint8),'bgr8'); print(m.encoding)"
+if [ "$GUI" = "--gui" ]; then
+  check "rviz2 starts and renders" bash -c "perl -e 'alarm 15; exec @ARGV' rviz2 > rviz.log 2>&1; grep -q 'OpenGl version' rviz.log && ! grep -qiE 'segmentation|abort|Library not loaded' rviz.log"
+fi
+if [ -n "$OVERLAY" ]; then
+  mkdir -p overlay && cp -R "$OVERLAY" overlay/src
+  check "overlay: colcon build (msgs, C++, Python, OpenCV, RViz plugin)" bash -c \
+    "cd overlay && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release > build.log 2>&1 || { grep -hE -A6 'CMake Error|error:|Failed' build.log log/latest_build/*/stdout_stderr.log | head -60; false; }"
+  set +u; source overlay/install/setup.bash; set -u
+  ros2 run smoke_cpp probe_pub > probe_pub.log 2>&1 & pp=$!
+  check "overlay: C++ node -> Python node (custom message)" bash -c \
+    "perl -e 'alarm 20; exec @ARGV' ros2 run smoke_py probe_sub | grep 'probe overlay 1.5 \[1.0, 2.0, 3.0\]' || { cat probe_pub.log; false; }"
+  kill $pp 2>/dev/null; wait $pp 2>/dev/null
+  check "overlay: cv_bridge + OpenCV (C++)" bash -c "perl -e 'alarm 20; exec @ARGV' ros2 run smoke_cv cv_check | grep 'cv_check 64x48 mono8'"
+  check "overlay: RViz panel plugin loads" python3 -c "import ctypes, os; ctypes.CDLL(os.path.abspath('overlay/install/lib/libsmoke_rviz.dylib'))"
+fi
+echo "passed $pass, failed $fail"
+[ "$fail" -eq 0 ]
+EOS
+
+WORK="$(mktemp -d -t ros2-smoke-work)"
+echo "prefix: $PREFIX"
+echo "python: $VENV -> $PY_REAL"
+env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin TERM="${TERM:-dumb}" USER="$USER" TMPDIR="$TMPDIR" \
+    PREFIX="$PREFIX" VENV="$VENV" WORK="$WORK" BREW="$BREW" GUI="$GUI" OVERLAY="$OVERLAY" \
+    sandbox-exec -f "$PROFILE" /bin/bash "$RUNNER"
+status=$?
+echo "work dir: $WORK"
+exit $status

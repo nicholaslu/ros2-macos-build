@@ -1,0 +1,101 @@
+diff --git a/src/ros2/rcutils/src/shared_library.c b/src/ros2/rcutils/src/shared_library.c
+index f26d6b1..3dbea71 100644
+--- a/src/ros2/rcutils/src/shared_library.c
++++ b/src/ros2/rcutils/src/shared_library.c
+@@ -53,6 +53,51 @@ C_ASSERT(sizeof(char) == sizeof(TCHAR));
+ #include "rcutils/shared_library.h"
+ #include "rcutils/strdup.h"
+ 
++#if defined(__APPLE__)
++#include <limits.h>
++#include <string.h>
++#include <unistd.h>
++
++// A bare file name such as "librmw_fastrtps_cpp.dylib" makes dyld search only
++// DYLD_LIBRARY_PATH, DYLD_FALLBACK_LIBRARY_PATH and the working directory. macOS
++// clears every DYLD_* variable when a process is started through a SIP-protected
++// binary (/usr/bin/env, /bin/sh, ...), so an install that does not depend on
++// DYLD_LIBRARY_PATH also looks in <prefix>/lib of each AMENT_PREFIX_PATH entry.
++// Returns NULL, with the last dlerror() text in `error`, if nothing loads.
++static void *
++load_from_ament_prefixes(const char * library_name, char * error, size_t error_size)
++{
++  if (NULL != strchr(library_name, '/')) {
++    return NULL;
++  }
++  const char * prefixes = getenv("AMENT_PREFIX_PATH");
++  if (NULL == prefixes) {
++    return NULL;
++  }
++  char candidate[PATH_MAX];
++  const char * start = prefixes;
++  for (;;) {
++    const char * end = strchr(start, ':');
++    size_t length = (NULL != end) ? (size_t)(end - start) : strlen(start);
++    if (length > 0) {
++      int written = snprintf(
++        candidate, sizeof(candidate), "%.*s/lib/%s", (int)length, start, library_name);
++      if (written > 0 && (size_t)written < sizeof(candidate) && 0 == access(candidate, F_OK)) {
++        void * handle = dlopen(candidate, RTLD_LAZY);
++        if (NULL != handle) {
++          return handle;
++        }
++        snprintf(error, error_size, "%s", dlerror());
++      }
++    }
++    if (NULL == end) {
++      return NULL;
++    }
++    start = end + 1;
++  }
++}
++#endif
++
+ rcutils_shared_library_t
+ rcutils_get_zero_initialized_shared_library(void)
+ {
+@@ -95,10 +140,22 @@ rcutils_load_shared_library(
+ 
+ #ifndef _WIN32
+   lib->lib_pointer = dlopen(library_path, RTLD_LAZY);
++#if defined(__APPLE__)
++  if (NULL == lib->lib_pointer) {
++    char error[1024];
++    snprintf(error, sizeof(error), "%s", dlerror());
++    lib->lib_pointer = load_from_ament_prefixes(library_path, error, sizeof(error));
++    if (NULL == lib->lib_pointer) {
++      RCUTILS_SET_ERROR_MSG_WITH_FORMAT_STRING("dlopen error: %s", error);
++      return RCUTILS_RET_ERROR;
++    }
++  }
++#else
+   if (NULL == lib->lib_pointer) {
+     RCUTILS_SET_ERROR_MSG_WITH_FORMAT_STRING("dlopen error: %s", dlerror());
+     return RCUTILS_RET_ERROR;
+   }
++#endif
+ 
+ #if defined(__APPLE__)
+   const char * image_name = NULL;
+diff --git a/src/ros2/rcpputils/src/find_library.cpp b/src/ros2/rcpputils/src/find_library.cpp
+index ce23987..a6cd35f 100644
+--- a/src/ros2/rcpputils/src/find_library.cpp
++++ b/src/ros2/rcpputils/src/find_library.cpp
+@@ -66,6 +66,17 @@ std::string find_library_path(const std::string & library_name)
+       return path;
+     }
+   }
++#ifdef __APPLE__
++  // macOS clears DYLD_LIBRARY_PATH for anything started through a SIP-protected
++  // binary (/usr/bin/env, /bin/sh, ...), so also look in <prefix>/lib of every
++  // AMENT_PREFIX_PATH entry, as rcutils_load_shared_library() does.
++  for (const auto & prefix : rcpputils::split(get_env_var("AMENT_PREFIX_PATH"), kPathSeparator)) {
++    std::string path = prefix + "/lib/" + filename;
++    if (rcutils_is_file(path.c_str())) {
++      return path;
++    }
++  }
++#endif
+   return "";
+ }
+ 
