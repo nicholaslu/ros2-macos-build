@@ -13,17 +13,15 @@ SRC = os.path.join(ROOT, "ws", "src")
 # patch name -> [(repository under ws/src, paths inside it; empty = whole repository)]
 PATCHES = {
     "fastdds_macos": [("eProsima/Fast-DDS", [])],
-    "relocatable_library_lookup": [("ros2/rcutils", []), ("ros2/rcpputils", [])],
+    "relocatable_library_lookup": [("ros2/rcutils", ["src/shared_library.c"]), ("ros2/rcpputils", [])],
+    "rcutils_atomic_init": [("ros2/rcutils", ["src/testing/fault_injection.c"])],
+    "rcl_yaml_param_parser_no_c11_threads": [("ros2/rcl", ["rcl_yaml_param_parser"])],
     "rosidl_generator_py_no_libpython": [("ros2/rosidl_python", [])],
-    "pybind11_modules_no_libpython": [("ros-perception/point_cloud_transport", []),
-                                      ("ros2/ros2_tracing", [])],
-    "rviz_vendor_libraries_macos": [("ros2/rviz", ["rviz_ogre_vendor", "rviz_assimp_vendor"])],
+    "pybind11_modules_no_libpython": [("ros-perception/point_cloud_transport", [])],
+    "rviz_macos": [("ros2/rviz", ["rviz_ogre_vendor", "rviz_visual_testing_framework"])],
     "rosbag2_play_options_size_t": [("ros2/rosbag2", [])],
-    "python_orocos_kdl_vendor_relative_hook": [("ros2/orocos_kdl_vendor", [])],
-    "python_qt_binding_pyside2": [("ros-visualization/python_qt_binding", [])],
     "qt_gui_cpp_macos_cpp_plugins": [("ros-visualization/qt_gui_core", [])],
     "rqt_macos_exit_fixes": [("ros-visualization/rqt", [])],
-    "rqt_plot_pyside2_toolbar_icons": [("ros-visualization/rqt_plot", [])],
     "tf2_ros_buffer_cancel_timer": [("ros2/geometry2", [])],
     "cv_bridge_macos": [("ros-perception/vision_opencv", [])],
 }

@@ -14,18 +14,19 @@ ros2_pin() { sed -n 's/^# ros2-release:[[:space:]]*//p' "$REPOS_FILE"; }
 ros2_distro() { ros2_pin | sed -n 's/^release-\([a-z]*\)-.*/\1/p'; }
 
 # Python minor version of the distro: the one Ubuntu ships (22.04 -> 3.10,
-# 24.04 -> 3.12). Keep in sync with setup_venv.sh, which does the same.
+# 24.04 -> 3.12, 26.04 -> 3.14). Keep in sync with setup_venv.sh, which does the same.
 python_minor() {
   case "$(ros2_distro)" in
     humble) echo 3.10 ;;
     jazzy)  echo 3.12 ;;
+    lyrical) echo 3.14 ;;
     *)      echo "no Python version known for distro '$(ros2_distro)'" >&2; return 1 ;;
   esac
 }
 
-# Third-party prefixes of deps/build_all.sh, in build order. pyside2 builds against qt5.
+# Third-party prefixes of deps/build_all.sh, in build order. pyside6 builds against qt6.
 # shellcheck disable=SC2034  # used by the scripts that source this file
-DEPS=(tinyxml2 eigen bullet openssl opencv icons qt5 pyside2)
+DEPS=(tinyxml2 eigen pybind11 orocos_kdl bullet openssl lz4 zstd libyaml yaml-cpp googletest freetype assimp opencv icons qt6 pyside6)
 
 # Print a log-folding header on GitHub Actions, a plain one elsewhere.
 group() { if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::group::$*"; else echo "=== $*"; fi; }
@@ -38,7 +39,7 @@ endgroup() { if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::endgroup::"; fi; }
 # deps/no-homebrew.cmake, and tools/check_relocatable.py checks the result; this
 # keeps the build from depending on either.)
 #
-# One exception: deps/pyside2/build.sh runs `brew --prefix llvm` to find libclang, so
+# One exception: deps/pyside6/build.sh runs `brew --prefix llvm` to find libclang, so
 # `brew` itself (and nothing else from Homebrew) is made available through a wrapper
 # in .ci-bin/.
 clean_build_env() {

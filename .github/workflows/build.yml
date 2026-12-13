@@ -2,14 +2,14 @@ name: Build ROS 2 for macOS
 
 on:
   push:
-    # One branch per ROS 2 distro; this branch builds Jazzy.
-    branches: [jazzy]
+    # One branch per ROS 2 distro; this branch builds Lyrical.
+    branches: [lyrical]
     # Release tags mirror ros2/ros2's scheme, with a trailing build number for
     # respins of the same upstream release:
-    #   release-jazzy-20260618-1
+    #   release-lyrical-20260807-1
     tags: ['release-*']
   pull_request:
-    branches: [jazzy]
+    branches: [lyrical]
   workflow_dispatch:
     inputs:
       gui:
@@ -75,7 +75,7 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-      # Qt, OpenCV and PySide2 take about 40 minutes on this runner and change rarely.
+      # Qt, OpenCV and PySide6 take about 40 minutes on this runner and change rarely.
       # Restore and save are separate steps so a failure further down (the smoke test)
       # does not lose the prefixes just built. Caches are scoped to the branch that made
       # them: runs of this branch and pull requests into it share one; tag builds and

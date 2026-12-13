@@ -6,10 +6,10 @@
 # A prefix is current if .deps/<name>/.ci-key holds the key of ci/key.sh. The workflow
 # restores .deps from the cache under that key, so on a cache hit this builds nothing;
 # on a miss (or a partial restore) it builds exactly what is missing, in the order of
-# deps/build_all.sh. pyside2 is built again whenever qt5 is.
+# deps/build_all.sh. pyside6 is built again whenever qt6 is.
 #
 # On GitHub Actions (or with CI_CLEAN=1) the scratch directories (.deps/src, .deps/build,
-# .deps/downloads, .deps/pyside2-build: ~1.8 GB) are removed afterwards: the runner has
+# .deps/downloads, .deps/pyside6-build: ~1.8 GB) are removed afterwards: the runner has
 # 14 GB, and only the prefixes are cached or used.
 set -euo pipefail
 # shellcheck source=ci/lib.sh
@@ -34,8 +34,8 @@ for name in "${DEPS[@]}"; do
     missing+=("$name")
   fi
 done
-if [[ " ${missing[*]:-} " == *" qt5 "* && " ${missing[*]:-} " != *" pyside2 "* ]]; then
-  missing+=(pyside2)
+if [[ " ${missing[*]:-} " == *" qt6 "* && " ${missing[*]:-} " != *" pyside6 "* ]]; then
+  missing+=(pyside6)
 fi
 
 clean_build_env
@@ -51,8 +51,15 @@ for name in "${DEPS[@]}"; do
 done
 [[ ${#missing[@]} -gt 0 ]] || echo "all prefixes current: nothing to build"
 
+# PySide6 and Shiboken6 are Python packages in .venv, which a fresh checkout does not
+# have even when the cached .deps/pyside6 is current: deps/pyside6/build.sh keeps a copy.
+site="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+for pkg in PySide6 shiboken6; do
+  [[ -d "$site/$pkg" ]] || { echo "restoring $pkg into .venv"; cp -R ".deps/pyside6/site-packages/$pkg" "$site/"; }
+done
+
 if [[ -n "${GITHUB_ACTIONS:-}" || "${CI_CLEAN:-}" == 1 ]]; then
-  rm -rf .deps/src .deps/build .deps/downloads .deps/pyside2-build
+  rm -rf .deps/src .deps/build .deps/downloads .deps/pyside6-build
 fi
 du -sh .deps
 df -h "$CI_ROOT" | tail -1

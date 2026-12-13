@@ -1,8 +1,8 @@
 diff --git a/src/ros2/rosbag2/rosbag2_transport/src/rosbag2_transport/play_options.cpp b/src/ros2/rosbag2/rosbag2_transport/src/rosbag2_transport/play_options.cpp
-index 64861f8..2b012fd 100644
+index ccdc767..a9add65 100644
 --- a/src/ros2/rosbag2/rosbag2_transport/src/rosbag2_transport/play_options.cpp
 +++ b/src/ros2/rosbag2/rosbag2_transport/src/rosbag2_transport/play_options.cpp
-@@ -65,7 +65,10 @@ Node convert<rosbag2_transport::PlayOptions>::encode(
+@@ -70,7 +70,10 @@ Node convert<rosbag2_transport::PlayOptions>::encode(
  bool convert<rosbag2_transport::PlayOptions>::decode(
    const Node & node, rosbag2_transport::PlayOptions & play_options)
  {

@@ -1,5 +1,5 @@
 diff --git a/src/ros2/rcutils/src/shared_library.c b/src/ros2/rcutils/src/shared_library.c
-index f26d6b1..3dbea71 100644
+index 077478f..27c62da 100644
 --- a/src/ros2/rcutils/src/shared_library.c
 +++ b/src/ros2/rcutils/src/shared_library.c
 @@ -53,6 +53,51 @@ C_ASSERT(sizeof(char) == sizeof(TCHAR));
@@ -54,7 +54,7 @@ index f26d6b1..3dbea71 100644
  rcutils_shared_library_t
  rcutils_get_zero_initialized_shared_library(void)
  {
-@@ -95,10 +140,22 @@ rcutils_load_shared_library(
+@@ -92,10 +137,22 @@ rcutils_load_shared_library(
  
  #ifndef _WIN32
    lib->lib_pointer = dlopen(library_path, RTLD_LAZY);
@@ -78,11 +78,11 @@ index f26d6b1..3dbea71 100644
  #if defined(__APPLE__)
    const char * image_name = NULL;
 diff --git a/src/ros2/rcpputils/src/find_library.cpp b/src/ros2/rcpputils/src/find_library.cpp
-index ce23987..a6cd35f 100644
+index 820252d..69421de 100644
 --- a/src/ros2/rcpputils/src/find_library.cpp
 +++ b/src/ros2/rcpputils/src/find_library.cpp
-@@ -66,6 +66,17 @@ std::string find_library_path(const std::string & library_name)
-       return path;
+@@ -63,6 +63,17 @@ std::string find_library_path(const std::string & library_name)
+       return path.generic_string();
      }
    }
 +#ifdef __APPLE__
@@ -90,12 +90,12 @@ index ce23987..a6cd35f 100644
 +  // binary (/usr/bin/env, /bin/sh, ...), so also look in <prefix>/lib of every
 +  // AMENT_PREFIX_PATH entry, as rcutils_load_shared_library() does.
 +  for (const auto & prefix : rcpputils::split(get_env_var("AMENT_PREFIX_PATH"), kPathSeparator)) {
-+    std::string path = prefix + "/lib/" + filename;
-+    if (rcutils_is_file(path.c_str())) {
-+      return path;
++    const std::filesystem::path path = std::filesystem::path(prefix) / "lib" / filename;
++    if (std::filesystem::is_regular_file(path)) {
++      return path.generic_string();
 +    }
 +  }
 +#endif
-   return "";
+   return {};
  }
  

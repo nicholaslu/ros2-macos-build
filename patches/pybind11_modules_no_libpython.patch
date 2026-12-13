@@ -1,8 +1,8 @@
 diff --git a/src/ros-perception/point_cloud_transport/point_cloud_transport_py/CMakeLists.txt b/src/ros-perception/point_cloud_transport/point_cloud_transport_py/CMakeLists.txt
-index eadff47..5301ddc 100644
+index 9f91e90..5a680d5 100644
 --- a/src/ros-perception/point_cloud_transport/point_cloud_transport_py/CMakeLists.txt
 +++ b/src/ros-perception/point_cloud_transport/point_cloud_transport_py/CMakeLists.txt
-@@ -42,7 +42,15 @@ find_package(pybind11 REQUIRED)
+@@ -46,7 +46,15 @@ find_package(pybind11 REQUIRED)
  
  ament_python_install_package(${PROJECT_NAME})
  
@@ -19,8 +19,8 @@ index eadff47..5301ddc 100644
    src/point_cloud_transport_py/pybind_point_cloud_transport.cpp
  )
  target_link_libraries(_point_cloud_transport PUBLIC
-@@ -51,7 +59,7 @@ target_link_libraries(_point_cloud_transport PUBLIC
-   ${sensor_msgs_TARGETS}
+@@ -55,7 +63,7 @@ target_link_libraries(_point_cloud_transport PUBLIC
+   sensor_msgs::sensor_msgs
  )
  
 -pybind11_add_module(_codec SHARED
@@ -28,24 +28,3 @@ index eadff47..5301ddc 100644
    src/point_cloud_transport_py/pybind_codec.cpp
  )
  target_link_libraries(_codec PUBLIC
-diff --git a/src/ros2/ros2_tracing/lttngpy/CMakeLists.txt b/src/ros2/ros2_tracing/lttngpy/CMakeLists.txt
-index deacf8f..5df2114 100644
---- a/src/ros2/ros2_tracing/lttngpy/CMakeLists.txt
-+++ b/src/ros2/ros2_tracing/lttngpy/CMakeLists.txt
-@@ -84,7 +84,15 @@ if(NOT LTTNGPY_DISABLED)
-   )
- endif()
- 
--pybind11_add_module(_lttngpy_pybind11 SHARED ${SOURCES})
-+# On macOS a SHARED pybind11 module links pybind11::embed, i.e. the libpython it
-+# was built with; a MODULE resolves Python symbols from the running interpreter
-+# (-undefined dynamic_lookup), so any compatible Python can import it.
-+if(APPLE)
-+  set(_pybind11_module_type MODULE)
-+else()
-+  set(_pybind11_module_type SHARED)
-+endif()
-+pybind11_add_module(_lttngpy_pybind11 ${_pybind11_module_type} ${SOURCES})
- 
- if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT APPLE)
-   target_link_libraries(_lttngpy_pybind11 PRIVATE atomic)

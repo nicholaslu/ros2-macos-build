@@ -1,2 +1,3 @@
-prepend-non-duplicate-if-exists;QT_PLUGIN_PATH;opt/qt5/plugins
+prepend-non-duplicate-if-exists;QT_PLUGIN_PATH;opt/qt6/plugins
+prepend-non-duplicate-if-exists;PYTHONPATH;opt/orocos_kdl/lib/python@ROS2_MACOS_PYTHON_VERSION@/site-packages
 set-if-unset;QT_STYLE_OVERRIDE;Fusion

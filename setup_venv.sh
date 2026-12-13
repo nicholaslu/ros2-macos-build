@@ -4,7 +4,7 @@
 # The prefix is tied to this interpreter's minor version (extension modules are
 # built for its ABI), so it is the one Ubuntu uses for the distro, read from the
 # `# ros2-release:` pin in ros2_macos.repos: Humble -> Ubuntu 22.04 -> 3.10,
-# Jazzy -> Ubuntu 24.04 -> 3.12. Override with PYTHON_MINOR=3.x, or the
+# Jazzy -> Ubuntu 24.04 -> 3.12, Lyrical -> Ubuntu 26.04 -> 3.14. Override with PYTHON_MINOR=3.x, or the
 # interpreter with PYTHON=/path/to/python3.
 set -euo pipefail
 
@@ -13,6 +13,7 @@ distro="$(sed -n 's/^# ros2-release:[[:space:]]*release-\([a-z]*\)-.*/\1/p' "$RO
 case "$distro" in
   humble) default_minor=3.10 ;;
   jazzy)  default_minor=3.12 ;;
+  lyrical) default_minor=3.14 ;;
   *)      default_minor="" ;;
 esac
 PYTHON_MINOR="${PYTHON_MINOR:-$default_minor}"

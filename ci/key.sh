@@ -8,12 +8,13 @@
 # What goes in, and why:
 #   - every file under deps/ (versions, checksums, patches, build scripts), and the
 #     pinned build tools (requirements-*.txt: cmake, numpy, ...);
-#   - the distro's Python, down to the patch version: PySide2 and its generator are
+#   - the distro's Python, down to the patch version: PySide6 and its generator are
 #     compiled against that interpreter's headers;
 #   - Xcode version, SDK version and SDK build (the prefixes are compiled against the
 #     SDK), the CPU architecture and MACOSX_DEPLOYMENT_TARGET;
-#   - Homebrew's llvm version: libclang parses Qt's headers when PySide2 is generated,
-#     and the cached shiboken2 links it;
+#   - Homebrew's llvm version (its clang-c headers) and the Xcode version above (its libclang
+#     parses Qt's headers when PySide6 is generated),
+#     and the cached shiboken6 links it;
 #   - the absolute path of the repository: .deps/<name> prefixes are copied into the
 #     package, but a cached tree is only known to work where it was built.
 # No restore-keys: a cache for a different input is never taken as a starting point,

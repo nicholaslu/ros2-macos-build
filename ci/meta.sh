@@ -8,9 +8,9 @@
 # Reads GITHUB_REF and GITHUB_SHA (defaults: the current branch and commit). On a tag
 # build it fails unless the tag is release-<distro>-<YYYYMMDD>[-<build>] and agrees
 # with the pin. Release tags mirror ros2/ros2's scheme, with a trailing build number
-# for respins of the same upstream release: release-humble-20260914-1.
+# for respins of the same upstream release: release-lyrical-20260807-1.
 #
-# The upstream release's own title ("ROS 2 Jazzy Jalisco - Patch Release 8") names the
+# The upstream release's own title ("ROS 2 Lyrical Luth - Patch Release 2") names the
 # GitHub release; it is read with `gh api` (GH_TOKEN) and falls back to the tag.
 set -euo pipefail
 # shellcheck source=ci/lib.sh

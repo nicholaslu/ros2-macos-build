@@ -5,7 +5,7 @@
 
 Copies the install into <output dir>, then:
 
-  1. adds PySide2/shiboken2 from --python-site (the venv the workspace was built
+  1. adds PySide6/shiboken6 from --python-site (the venv the workspace was built
      with), the Qt plugins rqt and RViz need, and the third-party prefixes built
      by deps/*/build.sh (--dep), with their headers and CMake files;
   2. for every Mach-O file: resolves each dependency that is not part of macOS,
@@ -30,7 +30,7 @@ import macho  # noqa: E402
 
 BUNDLED_LIB = "opt/bundled/lib"
 BUNDLED_FRAMEWORKS = "opt/bundled/Frameworks"
-QT_PLUGINS = "opt/qt5/plugins"
+QT_PLUGINS = "opt/qt6/plugins"
 # Qt plugin directories rqt and RViz use: the Cocoa platform, styles, icon and
 # image formats (SVG icons, PNG/JPEG are built into QtGui).
 QT_PLUGIN_DIRS = ("platforms", "styles", "iconengines", "imageformats", "platformthemes")
@@ -62,7 +62,7 @@ def log(*args):
 
 
 def framework_root(path):
-    """('/x/QtCore.framework', 'QtCore.framework/Versions/5/QtCore') or None."""
+    """('/x/QtCore.framework', 'QtCore.framework/Versions/A/QtCore') or None."""
     marker = ".framework/"
     i = path.find(marker)
     if i < 0:
@@ -92,11 +92,11 @@ class Packager:
         for path in macho.walk_machos(self.out):
             self.origin[path] = self.src + path[len(self.out):]
 
-    def add_pyside2(self):
+    def add_pyside6(self):
         if not self.python_site:
             return
         dest = os.path.join(self.out, "lib", "python%d.%d" % sys.version_info[:2], "site-packages")
-        for name in ("PySide2", "shiboken2"):
+        for name in ("PySide6", "shiboken6"):
             src = os.path.join(self.python_site, name)
             if not os.path.isdir(src):
                 self.errors.append(f"{name} not found in {self.python_site}")
@@ -176,7 +176,7 @@ class Packager:
                 return candidate
             if candidate.startswith(self.src + "/"):
                 return self.out + candidate[len(self.src):]
-        # Origins of staged files (PySide2, Qt plugins, already bundled libraries).
+        # Origins of staged files (PySide6, Qt plugins, already bundled libraries).
         for out_path, orig in self.origin.items():
             if orig in (path, real):
                 return out_path
@@ -234,10 +234,10 @@ class Packager:
 
     def lib_dirs(self):
         dirs = [os.path.join(self.out, "lib"), os.path.join(self.out, BUNDLED_LIB)]
-        # libpyside2/libshiboken2 live in their Python packages; PySide2 modules and
+        # libpyside6/libshiboken6 live in their Python packages; PySide6 modules and
         # the qt_gui_cpp binding must all load that one copy.
         site = os.path.join(self.out, "lib", "python%d.%d" % sys.version_info[:2], "site-packages")
-        dirs += [os.path.join(site, "PySide2"), os.path.join(site, "shiboken2")]
+        dirs += [os.path.join(site, "PySide6"), os.path.join(site, "shiboken6")]
         opt = os.path.join(self.out, "opt")
         if os.path.isdir(opt):
             for name in sorted(os.listdir(opt)):
@@ -312,6 +312,10 @@ class Packager:
             with ThreadPoolExecutor(8) as pool:
                 for info in pool.map(macho.read, batch):
                     self.binaries[info.path] = info
+                    if info.filetype == "OBJECT":
+                        # Relocatable object files (Qt's CMake targets for static plugins
+                        # list them) are shipped unsigned; sign them like everything else.
+                        self.changed.add(info.path)
             for path in batch:
                 done.add(path)
                 try:
@@ -438,15 +442,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("install")
     ap.add_argument("out")
-    ap.add_argument("--python-site", help="site-packages holding PySide2 and shiboken2")
-    ap.add_argument("--qt-prefix", help="Qt 5 prefix whose plugins to bundle")
+    ap.add_argument("--python-site", help="site-packages holding PySide6 and shiboken6")
+    ap.add_argument("--qt-prefix", help="Qt 6 prefix whose plugins to bundle")
     ap.add_argument("--build-python", help="interpreter the workspace was built with")
     ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX",
                     help="third-party prefix to ship as opt/NAME (repeatable)")
     a = ap.parse_args()
     p = Packager(a.install, a.out, a.python_site)
     p.stage()
-    p.add_pyside2()
+    p.add_pyside6()
     for spec in a.dep:
         name, _, prefix = spec.partition("=")
         p.add_dep(name, prefix)

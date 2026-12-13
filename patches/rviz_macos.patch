@@ -1,0 +1,74 @@
+diff --git a/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt b/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt
+index 2fa3254..9fc643d 100644
+--- a/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt
++++ b/src/ros2/rviz/rviz_ogre_vendor/CMakeLists.txt
+@@ -40,7 +40,14 @@ endif()
+ 
+ if(APPLE)
+   list(APPEND OGRE_CMAKE_ARGS -DOGRE_ENABLE_PRECOMPILED_HEADERS:BOOL=OFF)
+-  list(APPEND OGRE_CMAKE_ARGS -DCMAKE_OSX_ARCHITECTURES=arm64;x86_64)
++  # A list here would be split by ExternalProject; build the host architecture only.
++  list(APPEND OGRE_CMAKE_ARGS -DCMAKE_OSX_ARCHITECTURES=${CMAKE_HOST_SYSTEM_PROCESSOR})
++  # Keep OGRE from picking up optional codecs (FreeImage, OpenEXR, ...) and a second
++  # FreeType from Homebrew, found through PATH; it uses STB and the FreeType of
++  # CMAKE_PREFIX_PATH (deps/freetype).
++  if(DEFINED ENV{HOMEBREW_PREFIX})
++    list(APPEND OGRE_CMAKE_ARGS -DCMAKE_IGNORE_PREFIX_PATH=$ENV{HOMEBREW_PREFIX})
++  endif()
+ endif()
+ 
+ ament_vendor(ogre_vendor
+diff --git a/src/ros2/rviz/rviz_ogre_vendor/patches/0007-macos-sdk-detection.patch b/src/ros2/rviz/rviz_ogre_vendor/patches/0007-macos-sdk-detection.patch
+new file mode 100644
+index 0000000..1867bef
+--- /dev/null
++++ b/src/ros2/rviz/rviz_ogre_vendor/patches/0007-macos-sdk-detection.patch
+@@ -0,0 +1,26 @@
++diff --git a/CMakeLists.txt b/CMakeLists.txt
++index dff54c2..8ba1442 100644
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -271,11 +271,16 @@ elseif(EMSCRIPTEN)
++ elseif (APPLE AND NOT APPLE_IOS)
++ 
++   set(XCODE_ATTRIBUTE_SDKROOT macosx)
++-  if(CMAKE_GENERATOR STREQUAL "Unix Makefiles")
++-    execute_process(COMMAND xcodebuild -version -sdk "${XCODE_ATTRIBUTE_SDKROOT}" Path | head -n 1 OUTPUT_VARIABLE CMAKE_OSX_SYSROOT)
++-    string(REGEX REPLACE "(\r?\n)+$" "" CMAKE_OSX_SYSROOT "${CMAKE_OSX_SYSROOT}")
++-  else()
++-    set(CMAKE_OSX_SYSROOT macosx)
+++  # execute_process() runs no shell, so "| head -n 1" reached xcodebuild as
+++  # arguments; Xcode 27 rejects them and CMAKE_OSX_SYSROOT became empty. Keep the
+++  # SDK CMake already chose (CMAKE_OSX_SYSROOT / SDKROOT), else ask xcrun.
+++  if(NOT CMAKE_OSX_SYSROOT)
+++    if(CMAKE_GENERATOR STREQUAL "Unix Makefiles")
+++      execute_process(COMMAND xcrun --sdk "${XCODE_ATTRIBUTE_SDKROOT}" --show-sdk-path
+++        OUTPUT_VARIABLE CMAKE_OSX_SYSROOT OUTPUT_STRIP_TRAILING_WHITESPACE)
+++    else()
+++      set(CMAKE_OSX_SYSROOT macosx)
+++    endif()
++   endif()
++ 
++   # Make sure that the OpenGL render system is selected for non-iOS Apple builds
+diff --git a/src/ros2/rviz/rviz_visual_testing_framework/CMakeLists.txt b/src/ros2/rviz/rviz_visual_testing_framework/CMakeLists.txt
+index 45fae9c..e4e4792 100644
+--- a/src/ros2/rviz/rviz_visual_testing_framework/CMakeLists.txt
++++ b/src/ros2/rviz/rviz_visual_testing_framework/CMakeLists.txt
+@@ -78,6 +78,9 @@ target_include_directories(rviz_visual_testing_framework
+     ${GTEST_INCLUDE_DIRS})
+ 
+ target_link_libraries(rviz_visual_testing_framework PUBLIC
++  # GTEST_INCLUDE_DIRS above is only set by FindGTest's module mode; GoogleTest's own
++  # CMake config (as installed by deps/googletest) provides its headers through this target.
++  GTest::gtest
+   geometry_msgs::geometry_msgs
+   Qt${QT_VERSION_MAJOR}::Test
+   Qt${QT_VERSION_MAJOR}::Widgets
+@@ -93,6 +96,7 @@ target_link_libraries(rviz_visual_testing_framework PUBLIC
+ 
+ # export information to downstream packages
+ ament_export_dependencies(
++  GTest
+   geometry_msgs
+   Qt${QT_VERSION_MAJOR}
+   rclcpp

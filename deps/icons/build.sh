@@ -8,7 +8,7 @@
 # Ubuntu resolves them through Yaru -> Humanity -> Adwaita, so the prefix carries that
 # chain, taken from the Ubuntu archive of the distro:
 #
-#   Yaru          Ubuntu's own theme (24.04 for Jazzy, 22.04 for Humble); its legacy/
+#   Yaru          Ubuntu's own theme (26.04 for Lyrical, 24.04 for Jazzy, 22.04 for Humble); its legacy/
 #                 directories are where zoom-original and object-rotate-* come from.
 #                 Trimmed to legacy/ and actions/ (the full theme is 92 MB).
 #   Humanity      what Yaru inherits on Ubuntu. Trimmed to what a toolbar can ask for.
@@ -32,6 +32,9 @@ case "$distro" in
   humble)  # Ubuntu 22.04 (jammy-updates)
     yaru_url=$POOL/y/yaru-theme/yaru-theme-icon_22.04.5_all.deb
     yaru_sha=011c32a148aaf98e91defe1b6d2d6b2031de63b763c930b408d2dd8a74e1510d ;;
+  lyrical) # Ubuntu 26.04 (resolute)
+    yaru_url=$POOL/y/yaru-theme/yaru-theme-icon_26.04.5.1ubuntu_all.deb
+    yaru_sha=d0269daa895d85a72948995497a0848ab3bd6138df59b52c21a814ccf4c7b0a6 ;;
   *) echo "no Yaru pin for distro '$distro'" >&2; exit 1 ;;
 esac
 # Humanity 0.6.16 is the version of both 22.04 and 24.04.

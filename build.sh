@@ -14,11 +14,11 @@ WS="$ROOT/ws"
 
 # Build-time inputs that are not in the workspace.
 PYTHON_VENV="${PYTHON_VENV:-$ROOT/.venv}"   # ./setup_venv.sh
-PYSIDE2_PREFIX="${PYSIDE2_PREFIX:-$ROOT/.deps/pyside2}"   # deps/pyside2/build.sh
+PYSIDE6_PREFIX="${PYSIDE6_PREFIX:-$ROOT/.deps/pyside6}"   # deps/pyside6/build.sh
 # Third-party C/C++ libraries built from source by deps/<name>/build.sh and
 # shipped in the package as opt/<name> (see package.sh). Keep in sync there.
 # (icons, rqt's icon themes, is data only: package.sh ships it, nothing builds against it.)
-DEPS=(tinyxml2 eigen bullet openssl opencv qt5)
+DEPS=(tinyxml2 eigen pybind11 orocos_kdl bullet openssl lz4 zstd libyaml yaml-cpp googletest freetype assimp opencv qt6)
 
 dep_prefixes=""
 for d in "${DEPS[@]}"; do
@@ -34,8 +34,8 @@ source "$PYTHON_VENV/bin/activate"
 export SDKROOT="$(xcrun --show-sdk-path)"
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
-export CMAKE_PREFIX_PATH="$dep_prefixes$PYSIDE2_PREFIX${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
-export PATH="$PYSIDE2_PREFIX/bin:$PATH"   # shiboken2 generator
+export CMAKE_PREFIX_PATH="$dep_prefixes$PYSIDE6_PREFIX${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+export PATH="$PYSIDE6_PREFIX/bin:$PATH"   # shiboken6 generator
 # Never search Homebrew (see the file); also reaches ament_vendor sub-builds.
 export CMAKE_TOOLCHAIN_FILE="$ROOT/deps/no-homebrew.cmake"
 # Only the .pc files of the libraries above; none of Homebrew's.

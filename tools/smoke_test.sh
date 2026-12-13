@@ -81,7 +81,7 @@ check() {  # check <name> <command...>
   else echo "FAIL  $name"; echo "$out" | tail -15 | sed 's/^/      /'; fail=$((fail+1)); fi
 }
 
-# Read something that exists on every Homebrew install; qt@5 may simply be absent.
+# Read something that exists on every Homebrew install.
 # (No -e test first: inside the sandbox the file is invisible either way.)
 check "no Homebrew/build paths readable" bash -c "! head -c1 $BREW/bin/brew >/dev/null 2>&1"
 check "rclpy node" python3 -c "import rclpy; rclpy.init(); n=rclpy.create_node('smoke'); print(n.get_name()); rclpy.shutdown()"
@@ -96,11 +96,11 @@ check "C++ talker -> Python listener" bash -c "perl -e 'alarm 12; exec @ARGV' ro
 # last resort so a recorder that ignores SIGINT fails the check, not the run.
 # Count from the subscription: startup is slow on a cold cache, and "Recording..."
 # can be printed before discovery has found the topic. talker is 1 Hz.
-check "rosbag2 record + info" bash -c "perl -e '\$SIG{INT}=\"DEFAULT\"; alarm 60; exec @ARGV' ros2 bag record -o bag /chatter >bag.log 2>&1 & r=\$!; for i in \$(seq 40); do grep -q 'Subscribed to topic' bag.log && break; sleep 1; done; sleep 4; kill -INT \$r; wait \$r; ros2 bag info bag | grep -E 'Messages: +[1-9]'"
+check "rosbag2 record + info" bash -c "perl -e '\$SIG{INT}=\"DEFAULT\"; alarm 60; exec @ARGV' ros2 bag record -o bag --topics /chatter >bag.log 2>&1 & r=\$!; for i in \$(seq 40); do grep -q 'Subscribed to topic' bag.log && break; sleep 1; done; sleep 4; kill -INT \$r; wait \$r; ros2 bag info bag | grep -E 'Messages: +[1-9]'"
 kill $tp 2>/dev/null; wait $tp 2>/dev/null
 
 check "tf2 static transform" bash -c "perl -e 'alarm 4; exec @ARGV' ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
-check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl -e 'alarm 60; exec @ARGV' rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
+check "rqt plugins (PySide6, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl -e 'alarm 60; exec @ARGV' rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
 # The theme setup is qt_gui's own (Main._set_theme_if_necessary, which finds the themes
 # in <prefix>/opt/icons), not a copy of it; HOME is $WORK here, so nothing else can
 # provide the icons. Without the fallback the zoom-original and object-rotate-* names

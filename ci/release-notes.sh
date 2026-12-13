@@ -53,7 +53,7 @@ built for its ABI. See the \`${DISTRO}\` branch's README, "Using the prefix".
 
 ## Assets
 
-- \`${ARCHIVE}.tar.zst\`: the prefix, with Qt, OpenCV, PySide2, Bullet, OpenSSL and the
+- \`${ARCHIVE}.tar.zst\`: the prefix, with Qt, OpenCV, PySide6, Bullet, OpenSSL and the
   headers and CMake files of each, so workspaces can be built on top of it.
 - \`SHA256SUMS.txt\`: checksum of the archive.
 

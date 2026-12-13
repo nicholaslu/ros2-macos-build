@@ -13,7 +13,7 @@ OUT="$ROOT/out/$NAME"
 SITE="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 
 # As in build.sh, plus icons: data only (rqt's icon themes, deps/icons), no headers.
-DEPS=(tinyxml2 eigen bullet openssl opencv qt5 icons)
+DEPS=(tinyxml2 eigen pybind11 orocos_kdl bullet openssl lz4 zstd libyaml yaml-cpp googletest freetype assimp opencv qt6 icons)
 dep_args=()
 for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
 

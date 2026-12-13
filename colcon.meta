@@ -5,7 +5,7 @@
         "-DFORCE_BUILD_VENDOR_PKG=OFF"
       ]
     },
-    "fastrtps": {
+    "fastdds": {
       "cmake-args": [
         "-DTHIRDPARTY_Asio=FORCE"
       ]

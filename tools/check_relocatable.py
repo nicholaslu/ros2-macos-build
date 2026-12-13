@@ -17,7 +17,7 @@ Mach-O files (all must pass):
 Text files: absolute paths from --forbid (default: $HOME and the Homebrew prefix)
 are counted. In files used at run time (Python, shell, DSV, XML, ...) any hit
 fails. Reported only: build-time files (CMake config, pkg-config, headers), and
-the prefix colcon/ament bake into setup.sh/package.sh/*.ps1 for POSIX sh and
+the prefix colcon/ament bake into setup.sh/package.sh/*.ps1/local_setup.fish for POSIX sh and
 PowerShell, which cannot locate a sourced file (setup.bash/zsh do not use it).
 
 Exit status 1 if anything run-time fails.
@@ -33,9 +33,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import macho  # noqa: E402
 
 # Defaults colcon/ament bake into scripts for shells that cannot locate the file
-# being sourced (POSIX sh) and for PowerShell. setup.bash/setup.zsh locate
+# being sourced (POSIX sh), for PowerShell and for fish (ament_package's per-package
+# local_setup.fish, new in Lyrical; colcon has no setup.fish here). setup.bash/setup.zsh locate
 # themselves and read the .dsv files instead, so these values go unused there.
-SH_FALLBACK_NAMES = ("setup.sh", "local_setup.sh", "package.sh", "local_setup.ps1", "setup.ps1")
+SH_FALLBACK_NAMES = ("setup.sh", "local_setup.sh", "package.sh", "local_setup.ps1", "setup.ps1",
+                    "local_setup.fish")
 BUILD_TIME_SUFFIXES = (".cmake", ".pc", ".h", ".hpp", ".hh", ".hxx", ".inl", ".prl", ".la")
 BUILD_TIME_DIRS = ("/include/", "/cmake/", "/pkgconfig/", "/mkspecs/")
 

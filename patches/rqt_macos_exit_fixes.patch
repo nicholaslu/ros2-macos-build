@@ -1,8 +1,8 @@
 diff --git a/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py b/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py
-index 5750d18..1aa1c2e 100644
+index f5d0e76..5d02993 100644
 --- a/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py
 +++ b/src/ros-visualization/rqt/rqt_gui/src/rqt_gui/main.py
-@@ -91,7 +91,21 @@ the <b>Plugins</b> menu.</p>
+@@ -87,7 +87,21 @@ the <b>Plugins</b> menu.</p>
  
  
  def main():
@@ -25,17 +25,3 @@ index 5750d18..1aa1c2e 100644
  
  
  if __name__ == '__main__':
-diff --git a/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py b/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py
-index bc0759b..2303ef9 100644
---- a/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py
-+++ b/src/ros-visualization/rqt/rqt_gui_py/src/rqt_gui_py/ros_py_plugin_provider.py
-@@ -54,7 +54,8 @@ class RosPyPluginProvider(CompositePluginProvider):
-         qDebug('Shutting down RosPyPluginProvider')
-         if self._spinner:
-             self._spinner.quit()
--            joined = self._spinner.wait(msecs=self._shutdown_timeout)
-+            # positional: PyQt5 names this parameter 'msecs', PySide2 names it 'time'
-+            joined = self._spinner.wait(self._shutdown_timeout)
-             if not joined:
-                 qWarning('Timed out attempting to join the RclpySpinner thread')
-                 return

@@ -1,6 +1,6 @@
-# ros2-macos-build — jazzy
+# ros2-macos-build — lyrical
 
-ROS 2 Jazzy for macOS on Apple silicon, built from source into one **relocatable**
+ROS 2 Lyrical for macOS on Apple silicon, built from source into one **relocatable**
 prefix: unpack it anywhere, source its setup script, and it runs without Homebrew
 and without `DYLD_LIBRARY_PATH`.
 
@@ -9,8 +9,8 @@ Releases are built by CI (below) and published on the repository's Releases page
 ## Pin
 
 `ros2_macos.repos` is `ros2.repos` of the release in its `# ros2-release:` line,
-minus `ros2-rust/rosidl_rust`, plus `vision_opencv` and `rqt_image_view` (marked
-`# release-bot: follow-apt`, as in ros2-android-build).
+minus `ros2-rust/rosidl_rust`, plus `vision_opencv` 4.1.0 and `rqt_image_view` 2.0.7
+(Lyrical's rosdistro versions; marked `# release-bot: follow-apt`, as in ros2-android-build).
 
 ## Build
 
@@ -29,18 +29,25 @@ C/C++ library ROS needs that the SDK lacks into `.deps/<name>`, with `@rpath`
 install names and relative CMake/pkg-config files, and `package.sh` ships each as
 `opt/<name>` **with its headers and CMake configs** (the equivalent of Ubuntu's
 `-dev` packages), so workspaces can be built on top of the prefix. Versions follow
-Ubuntu 24.04 where possible:
+Ubuntu 26.04 where possible (Lyrical's `ros2.repos` no longer carries the vendor
+packages for libraries that are system packages there, so those are built here):
 
 | | Version | Notes |
 |---|---|---|
-| tinyxml2 | 10.0.0 | |
+| tinyxml2 | 10.0.0 | Ubuntu 26.04 has 11.0.0; nothing needs it |
 | Eigen | 3.4.0 | headers only |
+| pybind11 | 3.0.1 | headers only; no `pybind11_vendor` in Lyrical |
+| Orocos KDL, PyKDL | 1.5.1 (the commit orocos_kdl_vendor 0.8.0 pins) | no `orocos_kdl_vendor` in Lyrical; PyKDL in `opt/orocos_kdl/lib/python3.14/site-packages`, put on `PYTHONPATH` by `ros2_macos_runtime` |
 | Bullet | 3.24 | core libraries only |
-| OpenSSL | 3.0.22 | for Fast DDS security |
+| OpenSSL | 3.0.22 | for Fast DDS security; Ubuntu 26.04 has 3.5.5, nothing needs it |
+| LZ4, zstd | 1.10.0, 1.5.7 | `mcap_vendor`, rosbag2 compression |
+| libyaml, yaml-cpp | 0.2.5, 0.8.0 | `libyaml_vendor` and `yaml_cpp_vendor` no longer build them |
+| GoogleTest | 1.17.0 | static; `ament_find_gtest()` is a plain `find_package(GTest)` in Lyrical |
+| FreeType, assimp | 2.14.2, 6.0.4 | OGRE's fonts, RViz's meshes; zlib from the SDK |
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
-| Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
-| PySide2 | 5.15.16 | see below |
-| Icon themes | Yaru 24.04.2, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
+| Qt | 6.10.2 | qtbase (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Network, Xml, PrintSupport, Concurrent, Test, Sql without drivers), qtsvg, QtUiTools; frameworks, relocatable. The qt-cmake wrappers and Qt's module-build helpers are not shipped |
+| PySide6 | 6.10.2 | see below |
+| Icon themes | Yaru 26.04.5.1ubuntu, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
 
 CMake's `Platform/Darwin.cmake` adds `/opt/homebrew` to the system search path on
 arm64, so a missing optional dependency silently resolves to a Homebrew formula.
@@ -49,19 +56,26 @@ environment variable, which also reaches `setup.py` and vendor sub-builds) to
 ignore Homebrew prefixes.
 
 Build-time inputs not built by this repository: Xcode, the distro's Python
-(Homebrew `python@3.12` for Jazzy, `python@3.10` for Humble), and
-Homebrew's `llvm` (libclang for the Shiboken generator; not shipped).
+(Homebrew `python@3.14` for Lyrical, `python@3.12` for Jazzy, `python@3.10` for
+Humble), and Homebrew's `llvm` (its `clang-c` headers for the Shiboken generator;
+the libclang itself is Xcode's; not shipped).
 
 ### Python version
 
 Like Ubuntu's packages, the prefix is built for one Python minor version: the one
-Ubuntu ships for the distro (Jazzy → Ubuntu 24.04 → **3.12**; Humble → 22.04 →
-3.10). `setup_venv.sh` picks it from the `# ros2-release:` pin. Its 125 extension
-modules are compiled for that ABI, and against NumPy 2.
+Ubuntu ships for the distro (Lyrical → Ubuntu 26.04 → **3.14**; Jazzy → 24.04 → 3.12;
+Humble → 22.04 → 3.10). `setup_venv.sh` picks it from the `# ros2-release:` pin. Its
+extension modules are compiled for that ABI, and against NumPy 2 (26.04's 2.3.5).
 
-PySide2 5.15 was never released for Python > 3.10 or for Apple silicon;
-`deps/pyside2/build.sh` builds 5.15.16 with Debian's patch series (the same
-source Ubuntu 24.04 builds its Python 3.12 PySide2 from) plus `macos.patch`.
+Lyrical's `python_qt_binding` and RViz prefer Qt 6, and rosdep resolves
+`python3-qt-bindings` to PySide6 there, so rqt runs on PySide6 6.10.2 (the version of
+Ubuntu 26.04). `deps/pyside6/build.sh` builds it from the upstream tarball, with its
+own `setuptools` in a throw-away venv (PySide6's `setup.py` wants 78.1.0) and the
+libclang of Xcode: Homebrew's libclang 23 makes Shiboken6 6.10.2 resolve bare enum
+names (`Flag::Default`) to the wrong class, and the generated wrappers do not compile.
+The modules are `abi3`. Upstream's `qt_gui_cpp` skips its Shiboken bindings for the
+C++ rqt plugins (Debian/Ubuntu packaging bugs); `qt_gui_cpp_macos_cpp_plugins` turns
+them on, as the PySide6 built here has Shiboken6Tools.
 
 ## CI and releases
 
@@ -72,7 +86,7 @@ run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all
 
 | Script | What it does |
 |---|---|
-| `ci/setup.sh` | `brew install` of `python@3.12`, `llvm`, `zstd` (those not yet installed), then `setup_venv.sh` |
+| `ci/setup.sh` | `brew install` of `python@3.14`, `llvm`, `zstd` (those not yet installed), then `setup_venv.sh` |
 | `ci/key.sh` | the cache key of `.deps/` (below) |
 | `ci/deps.sh` | `deps/build_all.sh` for the prefixes of `.deps/` that are missing or stale |
 | `ci/workspace.sh` | `prepare.sh` and `build.sh`, in an environment without Homebrew on `PATH` |
@@ -80,7 +94,7 @@ run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all
 | `ci/smoke.sh` | unpacks the archive elsewhere and runs `tools/smoke_test.sh --overlay` on it |
 | `ci/meta.sh`, `ci/release-notes.sh` | names, tag/pin check, release description |
 
-**Cache.** Qt, OpenCV, PySide2 and the other `.deps/` prefixes are the slow, rarely
+**Cache.** Qt, OpenCV, PySide6 and the other `.deps/` prefixes are the slow, rarely
 changing part. They are cached under a key made of every file in `deps/`, the pinned build
 tools, the Python patch version, Xcode and SDK versions, the llvm version, the architecture,
 the deployment target and the checkout path (`ci/key.sh` prints it with its inputs).
@@ -96,11 +110,11 @@ ignores `/opt/homebrew` and `/usr/local` (`deps/no-homebrew.cmake`); `package.sh
 any Mach-O depends on anything but macOS or the prefix, or a run-time text file names
 `$HOME` or Homebrew; `ci/package.sh` repeats that check for the runner's paths.
 
-**Releases.** Tag a commit of this branch `release-jazzy-<YYYYMMDD>[-<build>]`, where the
+**Releases.** Tag a commit of this branch `release-lyrical-<YYYYMMDD>[-<build>]`, where the
 date is the `# ros2-release:` pin of `ros2_macos.repos` (the build fails if they differ; the
 optional `-<build>` is for respins of the same upstream release). CI builds the tag and
 publishes a GitHub release named after the upstream release, with
-`ros2-jazzy-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` and `SHA256SUMS.txt`. Other builds
+`ros2-lyrical-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` and `SHA256SUMS.txt`. Other builds
 upload the same files as a workflow artifact. The release bot on `main` proposes new
 upstream releases as pull requests.
 
@@ -113,13 +127,13 @@ GitHub documents no display or GPU for these runners.
 |---|---|
 | Libraries are `@rpath/…` but carry no `LC_RPATH`; everything resolves through `DYLD_LIBRARY_PATH`, which macOS strips for anything started through `/usr/bin/env`, `/bin/sh`, … | `tools/package.py` gives every Mach-O `@loader_path`-relative rpaths |
 | RMW implementations are `dlopen`ed by bare file name, which searches only `DYLD_LIBRARY_PATH` | `relocatable_library_lookup.patch`: rcutils and rcpputils also look in `<prefix>/lib` of each `AMENT_PREFIX_PATH` entry |
-| `*_vendor` packages link Homebrew's copy when one is installed | `-DFORCE_BUILD_VENDOR_PKG=ON` builds them all from source; OGRE and assimp are kept from finding Homebrew libraries |
+| `*_vendor` packages link Homebrew's copy when one is installed | `-DFORCE_BUILD_VENDOR_PKG=ON` builds them all from source; OGRE is kept from finding Homebrew libraries (the libraries Lyrical expects from the system are `deps/`, above) |
 | Every message package's `lib*__rosidl_generator_py.dylib` links the libpython it was built with | `rosidl_generator_py_no_libpython.patch` links with `-undefined dynamic_lookup` on macOS, and exports the library as `<pkg>_TARGETS__rosidl_generator_py` instead of in `<pkg>_TARGETS`: C++ code links `<pkg>_TARGETS`, and without an interpreter in the process it would abort at load time on the unresolved `_Py…` symbols |
-| `pybind11_add_module(… SHARED)` links libpython (`pybind11::embed`) | `pybind11_modules_no_libpython.patch`: `MODULE` on macOS (point_cloud_transport_py, lttngpy) |
-| PyKDL picks the first `python3` on `PATH` and registers an absolute `PYTHONPATH` | `build.sh` also sets `Python_EXECUTABLE`; `python_orocos_kdl_vendor_relative_hook.patch` |
+| `pybind11_add_module(… SHARED)` links libpython (`pybind11::embed`) | `pybind11_modules_no_libpython.patch`: `MODULE` on macOS (point_cloud_transport_py; the others are `MODULE` upstream) |
+| PyKDL registers an absolute `PYTHONPATH` | `deps/orocos_kdl` installs it into `opt/orocos_kdl`; `ros2_macos_runtime` puts that on `PYTHONPATH` relative to the prefix |
 | Third-party libraries come from Homebrew | built from source into `opt/<name>` (above), referenced through `@rpath` |
 | Python entry points have the build venv's absolute shebang; `setup.*` try the build venv's Python first | shebangs rewritten to `#!/usr/bin/env python3`; the build Python cleared from `setup.*` |
-| Qt plugins are found through Qt's compiled-in prefix | `ros2_macos_runtime` sets `QT_PLUGIN_PATH` to `opt/qt5/plugins` |
+| Qt plugins are found through Qt's compiled-in prefix | `ros2_macos_runtime` sets `QT_PLUGIN_PATH` to `opt/qt6/plugins` |
 | CMake and pkg-config files carry build-machine paths | `package.py` rewrites them relative to the file (`${CMAKE_CURRENT_LIST_DIR}`, `${pcfiledir}`) |
 | Workspaces built on the prefix rely on `DYLD_LIBRARY_PATH` too | an `ament_cmake_core` extras hook gives their installed binaries rpaths (`CMAKE_INSTALL_RPATH_USE_LINK_PATH` plus their own `lib/`) |
 
@@ -129,22 +143,29 @@ needs the interpreter, bad signature, or absolute path in a file used at run tim
 `tools/smoke_test.sh` runs the prefix under `sandbox-exec` with Homebrew (except
 the venv's Python), the build tree and other ROS installs unreadable.
 
-### Results (2026-12-13, `release-jazzy-20260618`, Python 3.12)
+### Results (2026-12-13, `release-lyrical-20260807`, Python 3.14)
 
 | | |
 |---|---|
-| Build | dependencies from source (Qt ≈ 5 min); then 371 packages, 0 failures (MacBook Air M3, macOS 27.3, Xcode 27.1) |
-| `check_relocatable.py` | 764 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 15/15 on the build machine; 15/15 on a second Mac from the `.tar.zst` (macOS 27.2.1, no Qt/OpenCV installed) |
-| Size | prefix 572 MB, `.tar.zst` 81 MB |
+| Build | from scratch on a Mac mini (M4, 16 GB, macOS 27.2.1, Xcode 27.2): dependencies from source in 8 min (Qt 3 min, PySide6 1 min); then 373 packages, 0 failures in 11 min, **without `rmw_zenoh`** (below) |
+| `check_relocatable.py` | 845 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
+| `smoke_test.sh --gui --overlay`, prefix unpacked from the `.tar.zst` in a path with a space, fresh Python 3.14 venv | 16/16 (twice; one earlier run failed the overlay's C++→Python check, see the report); not yet tried on a second Mac |
+| Size | prefix 644 MB, `.tar.zst` 81 MB |
 
-Checked: rclpy, `ros2` CLI, C++↔C++ and C++↔Python pub/sub, rosbag2 record/info,
-tf2, rqt plugin discovery (Python and C++ plugins), PyKDL, cv_bridge (Python),
-RViz rendering; and a workspace built on the prefix (`tools/overlay`: custom
-messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an RViz plugin).
+Checked: rclpy, `ros2` CLI and `ros2 launch`, C++↔C++ and C++↔Python pub/sub, rosbag2
+record/info, tf2, rqt plugin discovery (Python and C++ plugins) and icons, PyKDL,
+cv_bridge (Python), RViz rendering; and a workspace built on the prefix
+(`tools/overlay`: custom messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an
+RViz plugin on Qt 6).
 
-Not yet clean, reported only: `setup.sh`/`package.sh`/`*.ps1` keep the build
-prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
+**Not yet clean.** (1) `rmw_zenoh_cpp`, new in Lyrical and a member of
+`rmw_implementation`'s group, needs `cargo` (its `zenoh_cpp_vendor` builds zenoh-c with
+Rust), which no step here installs; the results above are for a workspace without the
+four `rmw_zenoh` packages, so `./build.sh` as committed stops at `zenoh_cpp_vendor` until
+the maintainer decides between installing Rust and leaving that RMW out. (2) As on the
+other branches, `setup.sh`/`package.sh`/`*.ps1` (and the per-package `local_setup.fish`
+of ament_package) keep the build prefix as a default for POSIX sh, PowerShell and fish
+(bash/zsh locate themselves).
 
 ## Patches
 
@@ -152,21 +173,30 @@ prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
 |---|---|
 | `relocatable_library_lookup` | see above |
 | `rosidl_generator_py_no_libpython` | see above |
-| `rviz_vendor_libraries_macos` | OGRE: build FreeType too (as on Windows, with the SDK's zlib), host architecture only, no Homebrew libraries; SDK detection fixed for Xcode 27 (`execute_process` passed `\| head -n 1` to `xcodebuild` as arguments). assimp: SDK zlib (the bundled one breaks on current SDKs), no `-Werror` |
+| `rviz_macos` | OGRE: host architecture only, no Homebrew libraries, SDK detection fixed for Xcode 27 (`execute_process` passed `\| head -n 1` to `xcodebuild` as arguments); `rviz_visual_testing_framework` links `GTest::gtest` (it relied on `GTEST_INCLUDE_DIRS`, which only the old FindGTest module sets) |
 | `fastdds_macos` | shared-memory transport (POSIX semaphores; macOS has no unnamed ones); thread-affinity errors decoded as Mach errors |
-| `python_qt_binding_pyside2`, `qt_gui_cpp_macos_cpp_plugins`, `rqt_macos_exit_fixes`, `rqt_plot_pyside2_toolbar_icons` | rqt on PySide2 (PyQt5's SIP 4 bindings cannot be built on macOS); Shiboken given a framework search path for framework-built Qt |
+| `qt_gui_cpp_macos_cpp_plugins` | rqt's C++ plugins on PySide6: upstream's Shiboken6 branch is switched on (it was unreachable behind `return()`, and its `QT_VERSION_MAJOR` and `tinyxml2` include were never exercised), Qt's framework directory handed to Shiboken, the SIP (PyQt) bindings not built on macOS; the theme fallback to `opt/icons`; no double delete of the providers on exit |
+| `rqt_macos_exit_fixes` | `rqt` leaves with `os._exit` after the GUI is closed (pluginlib's loaders would throw during static destruction) |
 | `cv_bridge_macos` | Python API without Boost.Python; no Boost or build-machine OpenCV paths in the exported CMake |
 | `pybind11_modules_no_libpython` | see above |
-| `python_orocos_kdl_vendor_relative_hook` | see above |
 | `rosbag2_play_options_size_t` | `size_t` is not `uint64_t` on macOS |
+| `rcutils_atomic_init` | clang 21 (Xcode 27) rejects a braced initializer for a scalar `_Atomic` |
+| `rcl_yaml_param_parser_no_c11_threads` | macOS has no C11 `<threads.h>`: `pthread_once` instead of `call_once` |
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
+
+Dropped from Jazzy's set: `python_qt_binding_pyside2` (upstream's `python_qt_binding` 2.5.5 selects PySide on
+macOS and PySide6 for Qt 6), `rqt_plot_pyside2_toolbar_icons` (a PySide2 bug; matplotlib's toolbar
+icons keep their `devicePixelRatio` through PySide6), `python_orocos_kdl_vendor_relative_hook` (no such
+package; see `deps/orocos_kdl`), the `rviz_assimp_vendor` hunk (no such package), the `ros2_tracing` hunk of
+`pybind11_modules_no_libpython` (`lttngpy` is `MODULE` upstream) and the `wait()` hunk of `rqt_macos_exit_fixes`
+(upstream passes the timeout positionally).
 
 After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`.
 
 ## Using the prefix
 
 ```bash
-python3.12 -m venv ~/ros2-venv    # the distro's Python: python3.10 for Humble
+python3.14 -m venv ~/ros2-venv    # the distro's Python: python3.10 for Humble, 3.12 for Jazzy
 ~/ros2-venv/bin/pip install -r requirements-runtime.txt
 source ~/ros2-venv/bin/activate
 source <prefix>/setup.zsh          # or setup.bash
@@ -174,7 +204,7 @@ source <prefix>/setup.zsh          # or setup.bash
 
 To build your own workspace on top, also install `requirements-build.txt` into
 that venv, then `colcon build` as usual: the prefix carries the headers and CMake
-configs of everything it ships, including Qt 5 and OpenCV.
+configs of everything it ships, including Qt 6 and OpenCV.
 
-Any arm64 CPython 3.12 works (python.org, Homebrew, uv): extension modules do not
+Any arm64 CPython 3.14 works (python.org, Homebrew, uv): extension modules do not
 link a specific libpython.
