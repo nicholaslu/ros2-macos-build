@@ -40,6 +40,7 @@ Ubuntu 24.04 where possible:
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
 | PySide2 | 5.15.16 | see below |
+| Icon themes | Yaru 22.04.5, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
 
 CMake's `Platform/Darwin.cmake` adds `/opt/homebrew` to the system search path on
 arm64, so a missing optional dependency silently resolves to a Homebrew formula.

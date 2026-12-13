@@ -1,0 +1,8 @@
+Full texts of the licences the icon themes' COPYRIGHT files refer to as
+/usr/share/common-licenses/<name> (Debian's location; macOS has no such
+directory, so they ship here, as share/common-licenses/ next to share/icons/).
+"GPL" there means the latest version, GPL-3.
+
+GPL-2, GPL-3: https://www.gnu.org/licenses/gpl-{2.0,3.0}.txt
+LGPL-2.1, LGPL-3, GFDL-1.2: SPDX license-list-data (text/<id>-only.txt);
+LGPL-3 there includes the GPL-3 text it supplements.
