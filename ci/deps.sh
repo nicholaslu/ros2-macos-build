@@ -51,6 +51,13 @@ for name in "${DEPS[@]}"; do
 done
 [[ ${#missing[@]} -gt 0 ]] || echo "all prefixes current: nothing to build"
 
+# PySide2 and shiboken2 are Python packages in .venv, which a fresh checkout does not
+# have even when the cached .deps/pyside2 is current: deps/pyside2/build.sh keeps a copy.
+site="$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+for pkg in PySide2 shiboken2; do
+  [[ -d "$site/$pkg" ]] || { echo "restoring $pkg into .venv"; cp -R ".deps/pyside2/site-packages/$pkg" "$site/"; }
+done
+
 if [[ -n "${GITHUB_ACTIONS:-}" || "${CI_CLEAN:-}" == 1 ]]; then
   rm -rf .deps/src .deps/build .deps/downloads .deps/pyside2-build
 fi
