@@ -6,9 +6,11 @@
       pre-release) ros2/ros2 release of <distro>, e.g.
       "release-jazzy-20260618\tROS 2 Jazzy Jalisco - Patch Release 8".
 
-  ros_release_bot.py bump <repos file> <new tag>
+  ros_release_bot.py bump <repos file> <new tag> [<add-on repos file>...]
       Move the repos file from the release in its `# ros2-release:` line to <new tag>,
       editing it in place so comments and layout survive, and print a Markdown report.
+      Add-on repos files (addons/<name>/addon.repos on the distro branch) have no pin:
+      only their follow-apt entries are updated, to what the distro's apt gives now.
 
 Which entries `bump` changes: an entry is updated only if its URL is in ros2.repos of
 the currently pinned release and its version equals that release's. So:
@@ -24,6 +26,9 @@ instead set to the version in the distro's main apt repository (packages.ros.org
 `apt install` gives on Ubuntu), as the upstream tag that version was released from.
 That is for repositories ros2.repos doesn't list but ROS releases for the distro, e.g.
 vision_opencv and rqt_image_view. If the lookup fails, the entry is kept and reported.
+Two repositories can share one source URL in rosdistro (BehaviorTree.CPP is released as
+behaviortree_cpp_v3 and behaviortree_cpp_v4): the comment then names the one to follow,
+`# release-bot: follow-apt behaviortree_cpp_v4`.
 """
 import functools
 import gzip
@@ -116,11 +121,14 @@ def apt_index(codename):
     return versions
 
 
-def apt_release(distro, url):
-    """(upstream tag, apt packages) of the repository at `url` in the distro's apt repo."""
+def apt_release(distro, url, repo_name=None):
+    """(upstream tag, apt packages) of the repository at `url` in the distro's apt repo.
+
+    `repo_name` is rosdistro's name of the repository, for when several share the URL."""
     dist = rosdistro(distro)
     repo_name, repo = next(((n, r) for n, r in dist["repositories"].items()
-                            if "release" in r and normalize(r.get("source", {}).get("url", "")) == normalize(url)),
+                            if "release" in r and normalize(r.get("source", {}).get("url", "")) == normalize(url)
+                            and repo_name in (None, n)),
                            (None, None))
     if repo is None:
         raise LookupError(f"not released for {distro} in rosdistro")
@@ -150,20 +158,72 @@ def apt_release(distro, url):
 
 
 def follow_apt_entries(text):
-    """Entries with a FOLLOW_APT comment line in the comment block right above them."""
-    marked, comments = set(), []
+    """{entry: rosdistro repository name or None} for the entries with a FOLLOW_APT comment
+    line in the comment block right above them."""
+    marked, comments = {}, []
     for line in text.splitlines():
         if line.lstrip().startswith("#"):
             comments.append(line)
             continue
         key = ENTRY_RE.match(line)
-        if key and any(FOLLOW_APT in c for c in comments):
-            marked.add(key.group(1).strip("'\""))
+        if key:
+            for c in comments:
+                if FOLLOW_APT in c:
+                    hint = c.split(FOLLOW_APT, 1)[1].strip()
+                    marked[key.group(1).strip("'\"")] = hint or None
         comments = []
     return marked
 
 
-def bump(path, new_tag):
+def bump_addon(path, distro):
+    """Set the follow-apt entries of an add-on's repos file (no pin) to apt's versions.
+    Returns the Markdown report lines."""
+    with open(path) as f:
+        text = f.read()
+    ours = load_repos(text)
+    marked = follow_apt_entries(text)
+    unknown = set(marked) - set(ours)
+    if unknown:
+        sys.exit(f"{path}: '{FOLLOW_APT}' above something that isn't an entry: {unknown}")
+    changes, rows, problems = {}, [], []
+    for name in sorted(marked):
+        current = ours[name].get("version", "")
+        try:
+            tag, packages = apt_release(distro, ours[name]["url"], marked[name])
+        except LookupError as e:
+            problems.append((name, current, str(e)))
+            continue
+        rows.append((name, current, tag, packages))
+        if tag != current:
+            changes[name] = tag
+    lines, entry = text.splitlines(keepends=True), None
+    for i, line in enumerate(lines):
+        key = ENTRY_RE.match(line)
+        if key:
+            entry = key.group(1).strip("'\"")
+            continue
+        field = re.match(r"^(\s{3,}version:[ \t]*)(\S+)(.*)$", line.rstrip("\n"))
+        if field and entry in changes:
+            lines[i] = f"{field.group(1)}{changes[entry]}{field.group(3)}\n"
+    text = "".join(lines)
+    after = load_repos(text)
+    for name, entry in ours.items():
+        if after[name].get("version", "") != changes.get(name, entry.get("version", "")) or after[name]["url"] != entry["url"]:
+            sys.exit(f"{path}: failed to update {name}")
+    with open(path, "w") as f:
+        f.write(text)
+    report = [f"**Add-on `{path}`, following the {distro} apt repository ({len(rows)})**", "",
+              "| Repository | Old | New | apt |", "|---|---|---|---|"]
+    report += [f"| `{n}` | `{o}` | `{v}`{'' if v != o else ' (unchanged)'} | {p} |" for n, o, v, p in rows]
+    report.append("")
+    if problems:
+        report += [f"**Could not follow apt, kept ({len(problems)})**. Pin by hand.", ""]
+        report += [f"- `{n}` `{v}`: {e}" for n, v, e in problems]
+        report.append("")
+    return report
+
+
+def bump(path, new_tag, addon_paths=()):
     with open(path) as f:
         text = f.read()
     pin = PIN_RE.search(text)
@@ -174,7 +234,7 @@ def bump(path, new_tag):
     old, new = upstream_repos(old_tag), upstream_repos(new_tag)
     distro = new_tag.split("-")[1]
     marked = follow_apt_entries(text)
-    unknown = marked - set(ours)
+    unknown = set(marked) - set(ours)
     if unknown:
         sys.exit(f"{path}: '{FOLLOW_APT}' above something that isn't an entry: {unknown}")
 
@@ -196,7 +256,7 @@ def bump(path, new_tag):
     for name in sorted(marked):
         current = ours[name].get("version", "")
         try:
-            tag, packages = apt_release(distro, ours[name]["url"])
+            tag, packages = apt_release(distro, ours[name]["url"], marked[name])
         except LookupError as e:
             apt_problems.append((name, current, str(e)))
             continue
@@ -268,6 +328,8 @@ def bump(path, new_tag):
         report += [f"- `{n}` `{v}`" for n, v in added]
         report.append("")
     report.append(f"{unchanged} other repositories already matched.")
+    for addon_path in addon_paths:
+        report += [""] + bump_addon(addon_path, distro)
     print("\n".join(report))
 
 
@@ -277,8 +339,8 @@ def main():
         if not found:
             sys.exit(f"no published {UPSTREAM} release found for {sys.argv[2]}")
         print("\t".join(found))
-    elif len(sys.argv) == 4 and sys.argv[1] == "bump":
-        bump(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "bump":
+        bump(sys.argv[2], sys.argv[3], sys.argv[4:])
     else:
         sys.exit(__doc__)
 

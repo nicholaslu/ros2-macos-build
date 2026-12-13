@@ -123,7 +123,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c 'import yaml' 2> /dev/null || sudo apt-get install -y python3-yaml
-          python3 bot/.github/scripts/ros_release_bot.py bump distro/ros2_macos.repos "$TAG" > report.md
+          # The add-ons' repos files (addons/<name>/addon.repos) follow apt too.
+          shopt -s nullglob
+          python3 bot/.github/scripts/ros_release_bot.py bump distro/ros2_macos.repos "$TAG" distro/addons/*/addon.repos > report.md
           { echo; cat report.md; echo; } >> "$GITHUB_STEP_SUMMARY"
           git -C distro diff
 

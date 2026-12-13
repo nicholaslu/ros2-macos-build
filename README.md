@@ -27,7 +27,7 @@ daily. When a distro has a published release newer than its pin, the bot updates
 that branch's repos file on a `bot/<tag>` branch (repositories missing from
 `ros2.repos` and marked `# release-bot: follow-apt` in the branch's repos file, such as
 `vision_opencv`, `rqt_image_view`, `xacro`, `image_pipeline`, `image_transport_plugins`,
-`joystick_drivers` and the other desktop packages, follow the distro's apt repository), builds it on a macOS runner, and opens a pull request into the distro
+`joystick_drivers` and the other desktop packages, follow the distro's apt repository; so do those of the add-ons' `addons/<name>/addon.repos`, e.g. `navigation2`), builds it on a macOS runner, and opens a pull request into the distro
 branch: ready for review if it built, a draft asking for patch fixes if it did not.
 Merging and tagging stay manual. Each release is proposed once; close the pull
 request to skip it. It can also be started from the Actions tab, with a dry-run
