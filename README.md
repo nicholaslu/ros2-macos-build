@@ -60,6 +60,21 @@ ci/build.sh                                              # the steps CI runs
 
 See the branch's README for the details.
 
+## Scope
+
+The aim is ROS 2 on macOS that behaves like `/opt/ros/<distro>` on Ubuntu, with as few
+moving parts as possible: the same library versions as Ubuntu's packages (Python, Qt 5,
+OpenCV, Boost, ...), one archive with no package manager, any Python of the distro's
+minor version, and a prefix that holds no absolute path, so it can be moved at any time.
+The core stays close to Ubuntu's `ros-<distro>-desktop`; the most used larger stacks
+(Nav2, MoveIt, Gazebo) come as add-ons that are made to work properly on macOS, rather
+than many packages that are merely built.
+
+If you need a large set of ROS packages, several platforms, or the conda ecosystem
+(PyTorch and friends in the same environment), [RoboStack](https://robostack.github.io/)
+is the better fit: conda packages of ROS for Linux, macOS and Windows, built against
+conda-forge's libraries.
+
 ## Roadmap
 
 Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are planned as
