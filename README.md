@@ -276,6 +276,13 @@ own vendored cppzmq, JSON and tinyxml2 are used; the ZeroMQ prefix serves libzmq
 `.deps/*/include` on `CPATH` while it builds: `nav2_route` includes `<nanoflann.hpp>` and `<nlohmann/json.hpp>` without
 finding them through CMake, expecting `/usr/include` (a workspace that includes `nav2_route`'s headers needs the same).
 
+Results (2026-12-14, a fresh clone, 10 cores, M3 MacBook Air; the core is `jazzy-<commit>`): core `.tar.zst` 91 MB (it grew by the
+real Boost, 180 MB unpacked), add-on `.tar.zst` 18.8 MB (6823 files, 55 ROS packages + 11 `*_macos_dep`
+pseudo-packages); unpacking the core takes 5 s; the add-on's libraries 152 s, its colcon overlay 383 s (clean),
+packaging 47 s; `check_relocatable` on core + add-on: 1168 Mach-O files, 0 problems, 0 run-time files with build paths,
+and the packaging step verified that all 60422 core files are unchanged. Smoke test from both archives unpacked
+into a path with a space, fresh venv: 26/26 core checks + 28 Nav2 checks (54/54; 56/56 with `--gui`).
+
 The smoke checks (`addons/nav2/smoke.sh`) run, in the core's sandbox and without `DYLD_*`: `ros2-macos-addon`;
 `nav2_map_server` publishing `/map` from a PGM and from a PNG; `nav2_bringup`'s own `navigation_launch.py` with its
 own `nav2_params.yaml` (MPPI controller, route, docking, bt_navigator with all of Nav2's BT plugins ...) activated
