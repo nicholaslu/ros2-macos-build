@@ -1,39 +1,5 @@
-diff --git a/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp b/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp
-index 9f3b7ce..7634d0d 100644
---- a/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp
-+++ b/src/eProsima/Fast-DDS/src/cpp/utils/threading/threading_osx.ipp
-@@ -18,6 +18,7 @@
- #include <limits>
- 
- #include <mach/mach.h>
-+#include <mach/mach_error.h>
- #include <pthread.h>
- 
- #include <fastdds/dds/log/Log.hpp>
-@@ -131,16 +132,17 @@ static void configure_current_thread_affinity(
- {
-     if (affinity != 0 && affinity <= static_cast<uint64_t>(std::numeric_limits<integer_t>::max()))
-     {
--        int result = 0;
-+        // thread_policy_set() returns a Mach kern_return_t, not an errno value:
-+        // strerror() would turn KERN_NOT_SUPPORTED (46) into "Protocol family not supported".
-+        kern_return_t result = KERN_SUCCESS;
-         thread_affinity_policy_data_t policy = { static_cast<integer_t>(affinity) };
-         pthread_t self_tid = pthread_self();
-         result =
-                 thread_policy_set(pthread_mach_thread_np(self_tid), THREAD_AFFINITY_POLICY, (thread_policy_t)&policy,
-                         1);
--        if (0 != result)
-+        if (KERN_SUCCESS != result)
-         {
--            THREAD_EPROSIMA_LOG_ERROR(thread_name, "Problem to set affinity of thread with id [" << self_tid << "," << thread_name << "] to value " << affinity << ". Error '" << strerror(
--                        result) << "'");
-+            THREAD_EPROSIMA_LOG_ERROR(thread_name, "Problem to set affinity of thread with id [" << self_tid << "," << thread_name << "] to value " << affinity << ". Error '" << mach_error_string(result) << "'");
-         }
-     }
- }
 diff --git a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp
-index 397d9f7..aa03a45 100644
+index 432fe66..6bbca55 100644
 --- a/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp
 +++ b/src/eProsima/Fast-DDS/thirdparty/boost/include/boost/interprocess/detail/workaround.hpp
 @@ -51,11 +51,15 @@

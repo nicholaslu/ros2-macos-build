@@ -1,6 +1,6 @@
-# ros2-macos-build — jazzy
+# ros2-macos-build — humble
 
-ROS 2 Jazzy for macOS on Apple silicon, built from source into one **relocatable**
+ROS 2 Humble for macOS on Apple silicon, built from source into one **relocatable**
 prefix: unpack it anywhere, source its setup script, and it runs without Homebrew
 and without `DYLD_LIBRARY_PATH`.
 
@@ -9,8 +9,8 @@ Status: architecture work. No GitHub automation and no releases yet.
 ## Pin
 
 `ros2_macos.repos` is `ros2.repos` of the release in its `# ros2-release:` line,
-minus `ros2-rust/rosidl_rust`, plus `vision_opencv` and `rqt_image_view` (marked
-`# release-bot: follow-apt`, as in ros2-android-build).
+minus `ros2-rust/rosidl_rust`, plus `vision_opencv` 3.2.1 and `rqt_image_view` 1.2.0
+(Humble's apt versions; marked `# release-bot: follow-apt`, as in ros2-android-build).
 
 ## Build
 
@@ -70,7 +70,7 @@ source Ubuntu 24.04 builds its Python 3.12 PySide2 from) plus `macos.patch`.
 | RMW implementations are `dlopen`ed by bare file name, which searches only `DYLD_LIBRARY_PATH` | `relocatable_library_lookup.patch`: rcutils and rcpputils also look in `<prefix>/lib` of each `AMENT_PREFIX_PATH` entry |
 | `*_vendor` packages link Homebrew's copy when one is installed | `-DFORCE_BUILD_VENDOR_PKG=ON` builds them all from source; OGRE and assimp are kept from finding Homebrew libraries |
 | Every message package's `lib*__rosidl_generator_py.dylib` links the libpython it was built with | `rosidl_generator_py_no_libpython.patch` links with `-undefined dynamic_lookup` on macOS, and exports the library as `<pkg>_TARGETS__rosidl_generator_py` instead of in `<pkg>_TARGETS`: C++ code links `<pkg>_TARGETS`, and without an interpreter in the process it would abort at load time on the unresolved `_Py…` symbols |
-| `pybind11_add_module(… SHARED)` links libpython (`pybind11::embed`) | `pybind11_modules_no_libpython.patch`: `MODULE` on macOS (point_cloud_transport_py, lttngpy) |
+| `pybind11_add_module(… SHARED)` links libpython (`pybind11::embed`) | `pybind11_modules_no_libpython.patch`: `MODULE` on macOS (the `rosbag2_py` modules) |
 | PyKDL picks the first `python3` on `PATH` and registers an absolute `PYTHONPATH` | `build.sh` also sets `Python_EXECUTABLE`; `python_orocos_kdl_vendor_relative_hook.patch` |
 | Third-party libraries come from Homebrew | built from source into `opt/<name>` (above), referenced through `@rpath` |
 | Python entry points have the build venv's absolute shebang; `setup.*` try the build venv's Python first | shebangs rewritten to `#!/usr/bin/env python3`; the build Python cleared from `setup.*` |
@@ -84,14 +84,14 @@ needs the interpreter, bad signature, or absolute path in a file used at run tim
 `tools/smoke_test.sh` runs the prefix under `sandbox-exec` with Homebrew (except
 the venv's Python), the build tree and other ROS installs unreadable.
 
-### Results (2026-12-13, `release-jazzy-20260618`, Python 3.12)
+### Results (2026-12-13, `release-humble-20260914`, Python 3.10)
 
 | | |
 |---|---|
-| Build | dependencies from source (Qt ≈ 5 min); then 371 packages, 0 failures (MacBook Air M3, macOS 27.3, Xcode 27.1) |
-| `check_relocatable.py` | 764 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 15/15 on the build machine; 15/15 on a second Mac from the `.tar.zst` (macOS 27.2.1, no Qt/OpenCV installed) |
-| Size | prefix 572 MB, `.tar.zst` 81 MB |
+| Build | dependencies from source; then 354 packages, 0 failures (Mac mini, macOS 27.2.1, macOS 27 SDK) |
+| `check_relocatable.py` | 790 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
+| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 15/15 on the build machine; 15/15 on a second Mac from the `.tar.zst` (MacBook Air M3, macOS 27.3) |
+| Size | prefix 539 MB, `.tar.zst` 65 MB |
 
 Checked: rclpy, `ros2` CLI, C++↔C++ and C++↔Python pub/sub, rosbag2 record/info,
 tf2, rqt plugin discovery (Python and C++ plugins), PyKDL, cv_bridge (Python),
@@ -106,14 +106,14 @@ prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
 | Patch | Why |
 |---|---|
 | `relocatable_library_lookup` | see above |
-| `rosidl_generator_py_no_libpython` | see above |
-| `rviz_vendor_libraries_macos` | OGRE: build FreeType too (as on Windows, with the SDK's zlib), host architecture only, no Homebrew libraries; SDK detection fixed for Xcode 27 (`execute_process` passed `\| head -n 1` to `xcodebuild` as arguments). assimp: SDK zlib (the bundled one breaks on current SDKs), no `-Werror` |
+| `rosidl_generator_py_no_libpython` | see above; also `FindPythonExtra` (python_cmake_module) asks the interpreter instead of `python3-config`, which a venv lacks, and links no libpython |
+| `rviz_vendor_libraries_macos` | OGRE 1.12.1: build FreeType 2.6.5 too (with the SDK's zlib), host architecture, no Homebrew libraries; SDK detection fixed for Xcode 27; scalar CPU path on arm64 (Apple builds were all treated as x86); no AGL (gone from the macOS 27 SDK); MSVC-only `pragma-patch.diff` skipped (BSD `patch` rejects its truncated hunk). assimp 4.1.0: SDK zlib |
 | `fastdds_macos` | shared-memory transport (POSIX semaphores; macOS has no unnamed ones); thread-affinity errors decoded as Mach errors |
-| `python_qt_binding_pyside2`, `qt_gui_cpp_macos_cpp_plugins`, `rqt_macos_exit_fixes`, `rqt_plot_pyside2_toolbar_icons` | rqt on PySide2 (PyQt5's SIP 4 bindings cannot be built on macOS); Shiboken given a framework search path for framework-built Qt |
+| `python_qt_binding_pyside2`, `qt_gui_cpp_macos_cpp_plugins` (also skips Humble's SIP bindings), `rqt_macos_exit_fixes`, `rqt_plot_pyside2_toolbar_icons` | rqt on PySide2 (PyQt5's SIP 4 bindings cannot be built on macOS); Shiboken given a framework search path for framework-built Qt |
 | `cv_bridge_macos` | Python API without Boost.Python; no Boost or build-machine OpenCV paths in the exported CMake |
 | `pybind11_modules_no_libpython` | see above |
 | `python_orocos_kdl_vendor_relative_hook` | see above |
-| `rosbag2_play_options_size_t` | `size_t` is not `uint64_t` on macOS |
+| `google_benchmark_vendor_macos` | benchmark 1.5.3 builds with `-Werror`; current Apple clang flags its Mutex wrapper (`-Wthread-safety-analysis`) |
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
 
 After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`.

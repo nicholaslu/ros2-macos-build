@@ -1,8 +1,8 @@
 diff --git a/src/ros-visualization/rqt_plot/src/rqt_plot/data_plot/mat_data_plot.py b/src/ros-visualization/rqt_plot/src/rqt_plot/data_plot/mat_data_plot.py
-index e19a72e..9c17427 100644
+index 07d1641..b763ab2 100644
 --- a/src/ros-visualization/rqt_plot/src/rqt_plot/data_plot/mat_data_plot.py
 +++ b/src/ros-visualization/rqt_plot/src/rqt_plot/data_plot/mat_data_plot.py
-@@ -84,6 +84,33 @@ else:
+@@ -88,6 +88,33 @@ else:
  
  from matplotlib.figure import Figure
  

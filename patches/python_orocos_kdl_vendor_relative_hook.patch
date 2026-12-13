@@ -1,8 +1,22 @@
 diff --git a/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt b/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt
-index bd493da..0d6e934 100644
+index 48554fd..388dafa 100644
 --- a/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt
 +++ b/src/ros2/orocos_kdl_vendor/python_orocos_kdl_vendor/CMakeLists.txt
-@@ -69,7 +69,10 @@ macro(build_pykdl)
+@@ -13,6 +13,13 @@ if(POLICY CMP0135)
+   cmake_policy(SET CMP0135 NEW)
+ endif()
+ 
++# PyKDL's pybind11_add_module() uses FindPython3's Python3_add_library() whenever
++# pybind11 sees Python3_FOUND, so find Python3 even when the vendor build is forced
++# (it is only found inside the check below otherwise).
++if(FORCE_BUILD_VENDOR_PKG)
++  find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
++endif()
++
+ if(NOT FORCE_BUILD_VENDOR_PKG)
+   # Check if Python bindings are installed by trying to import from interpreter
+   # Figure out Python3 debug/release before anything else can find_package it
+@@ -62,7 +69,10 @@ macro(build_pykdl)
      DIRECTORY "${python_orocos_kdl_SOURCE_DIR}/python_orocos_kdl"
      DEFINITION PYTHON_SITE_PACKAGES_INSTALL_DIR)
  

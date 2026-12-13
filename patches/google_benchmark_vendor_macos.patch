@@ -1,0 +1,20 @@
+diff --git a/src/ament/google_benchmark_vendor/CMakeLists.txt b/src/ament/google_benchmark_vendor/CMakeLists.txt
+index aa8811c..4a0dee2 100644
+--- a/src/ament/google_benchmark_vendor/CMakeLists.txt
++++ b/src/ament/google_benchmark_vendor/CMakeLists.txt
+@@ -50,7 +50,14 @@ macro(build_benchmark)
+   else()
+     list(APPEND extra_cmake_args "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}")
+   endif()
+-  list(APPEND extra_cmake_args "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}")
++  if(APPLE)
++    # benchmark 1.5.3 always builds Release with -Werror; current Apple clang's
++    # thread-safety analysis rejects its Mutex wrapper (mutex.h, "mutex 'mut_' is
++    # still held at the end of function"). Keep the warning, drop only the error.
++    list(APPEND extra_cmake_args "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS} -Wno-error=thread-safety-analysis")
++  else()
++    list(APPEND extra_cmake_args "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}")
++  endif()
+ 
+   include(ExternalProject)
+ 

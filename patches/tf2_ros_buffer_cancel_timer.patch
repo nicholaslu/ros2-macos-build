@@ -1,8 +1,8 @@
 diff --git a/src/ros2/geometry2/tf2_ros/src/buffer.cpp b/src/ros2/geometry2/tf2_ros/src/buffer.cpp
-index 51690b1..1b0640b 100644
+index da5e5ec..dac4761 100644
 --- a/src/ros2/geometry2/tf2_ros/src/buffer.cpp
 +++ b/src/ros2/geometry2/tf2_ros/src/buffer.cpp
-@@ -247,12 +247,22 @@ Buffer::waitForTransform(
+@@ -286,12 +286,22 @@ Buffer::waitForTransform(
  void
  Buffer::cancel(const TransformStampedFuture & ts_future)
  {
