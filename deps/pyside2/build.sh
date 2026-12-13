@@ -17,7 +17,8 @@
 # Output:
 #   .deps/pyside2/          CMake prefix (Shiboken2/PySide2 config, headers,
 #                           shiboken2 generator) for qt_gui_cpp; PYSIDE2_PREFIX
-#   .venv site-packages     PySide2 and shiboken2 Python packages
+#   .venv site-packages     PySide2 and shiboken2 Python packages (a copy also in
+#                           .deps/pyside2/site-packages, for ci/deps.sh)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -119,6 +120,14 @@ for f in "$SITE"/PySide2/*.so "$SITE"/PySide2/libpyside2.*.dylib "$SITE"/shiboke
     otool -l "$f" | grep -q "path $rp " || install_name_tool -add_rpath "$rp" "$f"
   done
   codesign --force --sign - "$f" 2>/dev/null
+done
+
+# A copy of the finished packages in the prefix, so that a restored (cached) prefix can
+# put them back into a fresh .venv (ci/deps.sh does). .venv itself is not cached.
+mkdir -p "$PREFIX/site-packages"
+for pkg in PySide2 shiboken2; do
+  rm -rf "${PREFIX:?}/site-packages/$pkg"
+  cp -R "$SITE/$pkg" "$PREFIX/site-packages/"
 done
 
 echo "==> verifying"
