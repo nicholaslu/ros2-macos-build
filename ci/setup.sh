@@ -17,7 +17,10 @@ export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ANALY
 
 minor="$(python_minor)"
 need=()
-for formula in "python@$minor" llvm zstd; do
+# An add-on build (ADDON=1) does not generate PySide2 bindings: no llvm.
+formulae=("python@$minor" zstd)
+[[ -n "${ADDON:-}" ]] || formulae+=(llvm)
+for formula in "${formulae[@]}"; do
   if brew list --formula "$formula" > /dev/null 2>&1; then
     echo "already installed: $(brew list --versions "$formula")"
   else

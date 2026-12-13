@@ -6,3 +6,5 @@ __pycache__/
 RELEASE_NOTES.md
 .ci-bin/
 smoke-logs/
+ws-addon-*/
+.addon-scratch/

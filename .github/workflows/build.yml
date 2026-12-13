@@ -38,6 +38,8 @@ jobs:
     # versions, so the image can be changed here without poisoning the cache.
     runs-on: macos-26
     timeout-minutes: 350
+    outputs:
+      archive: ${{ steps.meta.outputs.archive }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -161,12 +163,134 @@ jobs:
             out/*.tar.zst
             out/SHA256SUMS.txt
 
+  # An add-on is built on the core archive of this run, as a user would build on the one they
+  # downloaded: unpacked into a path with a space, colcon overlay, then packaged as an archive
+  # that unpacks into the core's prefix (README, "Add-ons"). Its third-party libraries have a
+  # cache of their own (ci/key.sh --addon). A tag build attaches the archive to the release
+  # the core job just made. Add an add-on by adding a job like this one (MoveIt: addon-moveit).
+  addon-nav2:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 350
+    env:
+      ADDON: nav2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve build metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ci/meta.sh | tee -a "$GITHUB_OUTPUT"
+          echo "addon_archive=$(. ci/lib.sh && addon_archive "$ADDON")" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          df -h /
+
+      # python@3.x and zstd (no llvm: no PySide2 here), then .venv, which has colcon.
+      - name: Install build tools
+        run: ADDON=1 ci/setup.sh
+
+      - name: Download the core archive
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.archive }}
+          path: out
+
+      - name: Unpack the core
+        run: ci/addon-core.sh "out/${{ needs.build.outputs.archive }}.tar.zst"
+
+      - name: Cache key for the add-on's .deps
+        id: key
+        run: |
+          set -euo pipefail
+          ci/key.sh --addon "$ADDON" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "key=$(ci/key.sh --addon "$ADDON" --key)"
+            echo "paths<<EOF"
+            ci/key.sh --addon "$ADDON" --paths
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore .deps
+        id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.key.outputs.paths }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build the add-on's third-party dependencies
+        run: ci/addon-deps.sh "$ADDON"
+
+      - name: Save .deps
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.key.outputs.paths }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build the workspace
+        run: ci/addon-workspace.sh "$ADDON"
+
+      - name: Package
+        run: ci/addon-package.sh "$ADDON" "out/${{ needs.build.outputs.archive }}.tar.zst"
+
+      # Both archives unpacked into one directory with a space in its name, a fresh venv,
+      # the core's checks and the add-on's, under the same sandbox.
+      - name: Smoke test
+        env:
+          GUI: ${{ inputs.gui }}
+          SMOKE_LOG_DIR: smoke-logs
+        run: |
+          if [ "$GUI" = true ]; then
+            ci/addon-smoke.sh "$ADDON" "out/${{ needs.build.outputs.archive }}.tar.zst" --gui
+          else
+            ci/addon-smoke.sh "$ADDON" "out/${{ needs.build.outputs.archive }}.tar.zst"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.addon_archive }}
+          path: |
+            out/${{ steps.meta.outputs.addon_archive }}.tar.zst
+            out/SHA256SUMS-nav2.txt
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ steps.meta.outputs.slug }}-nav2
+          path: |
+            ws-addon-nav2/log
+            !ws-addon-nav2/log/latest*
+            smoke-logs
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # The release was made by the core job (this job needs it); the add-on's files join it.
+      - name: Attach to the release
+        if: steps.meta.outputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/${{ steps.meta.outputs.addon_archive }}.tar.zst
+            out/SHA256SUMS-nav2.txt
+
   # Only for the ROS release bot (ros-release-bot.yml on main), which commits an
   # updated repos file to bot/<tag> and starts this workflow on it. Opens the pull
   # request into the distro branch and mentions the repository owner: ready for
   # review when the build passed, a draft asking for patch fixes when it failed.
   report:
-    needs: build
+    needs: [build, addon-nav2]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'bot/') }}
     runs-on: ubuntu-latest
     permissions:
@@ -180,7 +304,8 @@ jobs:
       - name: Open the pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.build.result }}
+          # success only if the core and every add-on built (an add-on is skipped when the core fails)
+          RESULT: ${{ (needs.build.result == 'success' && needs.addon-nav2.result == 'success') && 'success' || 'failure' }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
@@ -207,7 +332,7 @@ jobs:
           EOF
           else
             label=needs-patch
-            build_job=$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "build")')
+            build_job=$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select(.conclusion == "failure")] | (.[0] // empty)')
             failed_step=$(jq -r '[.steps[] | select(.conclusion == "failure") | .name] | first // "unknown"' <<< "$build_job")
             job_id=$(jq -r .databaseId <<< "$build_job")
             # Last lines of the job log, without the timestamps.

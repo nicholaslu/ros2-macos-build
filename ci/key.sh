@@ -4,6 +4,7 @@
 #   ci/key.sh              # human-readable description, then "key=<cache key>"
 #   ci/key.sh --key        # just the cache key
 #   ci/key.sh --paths      # the directories to cache, one per line (relative to the repository)
+#   ci/key.sh --addon <name> [--key|--paths]   # the same for an add-on's own prefixes (below)
 #
 # What goes in, and why:
 #   - every file under deps/ (versions, checksums, patches, build scripts), and the
@@ -19,14 +20,50 @@
 # No restore-keys: a cache for a different input is never taken as a starting point,
 # because ci/deps.sh would rebuild every prefix anyway.
 #
+# An add-on's prefixes (.deps/<name> of addons/<name>/deps.txt) are built against the unpacked
+# core, so the key holds what they use of it instead of the Python and llvm: the files of
+# addons/common.sh, deps/common.sh, addons/<name>/deps and deps/boost, deps/eigen (the core's
+# libraries they link and include), plus the toolchain lines above. It does not hold the core's
+# slug: a new core with the same Boost and Eigen reuses the cache.
+#
 # Needs the Homebrew formulae of ci/setup.sh (for the Python and llvm versions).
 set -euo pipefail
 # shellcheck source=ci/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$CI_ROOT"
 
+addon=""
+if [[ "${1:-}" == --addon ]]; then
+  addon="${2:?usage: ci/key.sh --addon <name> [--key|--paths]}"
+  shift 2
+  [[ -f "addons/$addon/deps.txt" ]] || { echo "no add-on $addon" >&2; exit 2; }
+fi
+
 if [[ "${1:-}" == --paths ]]; then
-  printf '.deps/%s\n' "${DEPS[@]}"
+  if [[ -n "$addon" ]]; then addon_deps "$addon" | sed 's|^|.deps/|'; else printf '.deps/%s\n' "${DEPS[@]}"; fi
+  exit 0
+fi
+
+if [[ -n "$addon" ]]; then
+  files_hash="$(find addons/common.sh deps/common.sh "addons/$addon/deps" "addons/$addon/deps.txt" deps/boost deps/eigen \
+      -type f ! -name '.DS_Store' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-16)"
+  description="$(cat <<EOF
+addon:      $addon ($(ros2_distro))
+deps files: $files_hash
+xcode:      $(xcodebuild -version | tr '\n' ' ')
+sdk:        $(xcrun --show-sdk-version) ($(xcrun --show-sdk-build-version))
+arch:       $(uname -m)
+target:     ${MACOSX_DEPLOYMENT_TARGET:-14.0}
+path:       $CI_ROOT
+EOF
+)"
+  digest="$(printf '%s\n' "$description" | shasum -a 256 | cut -c1-16)"
+  key="addon-$addon-deps-v1-$(ros2_distro)-$digest"
+  case "${1:-}" in
+    --key) echo "$key" ;;
+    "")    echo "$description"; echo "key=$key" ;;
+    *)     echo "usage: ci/key.sh --addon <name> [--key|--paths]" >&2; exit 2 ;;
+  esac
   exit 0
 fi
 

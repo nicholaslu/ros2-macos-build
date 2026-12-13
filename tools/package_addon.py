@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Package a colcon overlay built on an unpacked core archive as an add-on archive.
+
+    tools/package_addon.py --name nav2 --version "Nav2 1.3.14" \\
+        --core-archive ros2-jazzy-....tar.zst --overlay <overlay>/install --out out/addon-nav2 \\
+        --dep ompl=.deps/ompl ... --alias "<scratch core prefix>" --build-python .venv/bin/python3
+
+What it does (README, "Add-ons"):
+
+  1. unpacks the core archive afresh into --out (the scratch core the overlay was built
+     on has Python caches and other leftovers), and checks it against its core.info;
+  2. copies the overlay's installed files into it, except colcon's own setup scripts, and
+     the third-party prefixes (--dep) as opt/<name> with a <name>_macos_dep pseudo-package;
+     any path the core already has is a collision and fails the packaging: an add-on only
+     adds files;
+  3. gives every Mach-O it added @loader_path-relative rpaths and @rpath references
+     (tools/package.py, the same code as for the core; core libraries are found by name
+     in the combined prefix), re-signs, fixes shebangs, makes CMake/pkg-config files
+     relative;
+  4. checks no core file changed (hashes before and after);
+  5. writes share/ros2_macos_addons/<name>.files (every file the add-on adds, itself
+     included) and <name>.core (the core it was built for: its slug and file-list hash);
+  6. archives exactly those files under the core's top directory name:
+     <out>/../<archive name>.tar.zst unpacks next to the core's.
+
+Run tools/check_relocatable.py on <out>/<top> (the combined prefix) afterwards.
+"""
+import argparse
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import addon  # noqa: E402
+import macho  # noqa: E402
+import package  # noqa: E402
+
+# colcon's own files at the root of an install space: the core's setup scripts serve the add-on.
+OVERLAY_SKIP = ("setup.", "local_setup.", "_local_setup_util_", "COLCON_IGNORE", ".colcon_install_layout")
+log = package.log
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def tree_hashes(prefix, files):
+    return {p: (os.readlink(os.path.join(prefix, p)) if os.path.islink(os.path.join(prefix, p))
+                else sha256(os.path.join(prefix, p))) for p in files}
+
+
+class AddonPackager(package.Packager):
+    def __init__(self, overlay, out, aliases, core_files):
+        super().__init__(overlay, out, None)
+        self.core_files = set(core_files)
+        self.new_machos = []
+        self.collisions = []
+        # Places that are the core prefix to the overlay's binaries (the scratch core it was
+        # built on): their libraries are the ones in out/.
+        self.path_map += [(os.path.realpath(a), self.out) for a in aliases]
+        self.aliases = [os.path.realpath(a) for a in aliases]
+
+    def to_out(self, path):
+        real = os.path.realpath(path) if os.path.exists(path) else path
+        for a in self.aliases:
+            for candidate in (path, real):
+                if candidate.startswith(a + "/"):
+                    mapped = self.out + candidate[len(a):]
+                    if os.path.exists(mapped):
+                        return mapped
+        return super().to_out(path)
+
+    def stage(self):
+        """Copy the overlay's files into out/ (the unpacked core), refusing any collision."""
+        count = 0
+        for dirpath, dirnames, filenames in os.walk(self.src):
+            rel_dir = os.path.relpath(dirpath, self.src)
+            if rel_dir == ".":
+                filenames = [f for f in filenames if not f.startswith(OVERLAY_SKIP)]
+            entries = [(d, True) for d in dirnames if os.path.islink(os.path.join(dirpath, d))]
+            entries += [(f, False) for f in filenames]
+            for name, _ in entries:
+                rel = os.path.normpath(os.path.join(rel_dir, name))
+                src, dst = os.path.join(self.src, rel), os.path.join(self.out, rel)
+                if rel in self.core_files or os.path.lexists(dst):
+                    self.collisions.append(rel)
+                    continue
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if os.path.islink(src):
+                    os.symlink(os.readlink(src), dst)
+                else:
+                    shutil.copy2(src, dst)
+                    if macho.is_macho(dst):
+                        self.origin[dst] = src
+                        self.new_machos.append(dst)
+                count += 1
+        log(f"copied {count} files from the overlay")
+
+    def add_dep(self, name, prefix, on_path=False):
+        target = os.path.join(self.out, "opt", name)
+        if os.path.exists(target):
+            self.collisions.append(f"opt/{name} (a third-party prefix the core already ships)")
+            return
+        super().add_dep(name, prefix, on_path)
+        for d, _, fs in os.walk(target):
+            for f in fs:
+                p = os.path.join(d, f)
+                if macho.is_macho(p) and not os.path.islink(p):
+                    self.new_machos.append(p)
+
+    def fix_parent_prefix_paths(self):
+        """The overlay recorded the prefixes it was built on (its own install directory and the
+        scratch core) in share/ament_index/resource_index/parent_prefix_path/<package>. Inside
+        the core a package has no parent prefix, as the core's own packages have none."""
+        count = 0
+        for rel in self.new_files:
+            if rel.startswith("share/ament_index/resource_index/parent_prefix_path/"):
+                open(os.path.join(self.out, rel), "w").close()
+                count += 1
+        log(f"emptied {count} parent_prefix_path entries")
+
+    def fix_spaces_in_exports(self):
+        """ament_export_include_directories & co. put a variable (Eigen's include directory,
+        say) into a CMake list unquoted, so a core unpacked into a path with a space is split in
+        two items: `/x/dir with` (absolute) and `space/<top>/opt/eigen/include` (taken as relative
+        to the package's share directory). Put the pieces back together relative to the prefix."""
+        count = 0
+        for alias in self.aliases:
+            if not re.search(r"\s", alias):
+                continue
+            head, rest = re.split(r"\s+", alias, maxsplit=1)
+            for rel in self.new_files:
+                if not rel.endswith(".cmake"):
+                    continue
+                path = os.path.join(self.out, rel)
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                new = re.sub(r"(\$\{\w+_DIR\}/(?:\.\./)+)" + re.escape(rest) + "/", r"\1", text)
+                new = re.sub(r"[;\"]" + re.escape(head) + r"(?=[;\"])", lambda m: m.group(0)[0] if m.group(0)[0] == '"' else "", new)
+                if new != text:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(new)
+                    count += 1
+        log(f"repaired {count} CMake files whose lists were split at a space of the build path")
+
+    def relocate(self):
+        """Like Packager.relocate, but only for the Mach-O files this add-on adds."""
+        self.queue = list(dict.fromkeys(self.new_machos))
+        self.binaries = {}
+        done = set()
+        while self.queue:
+            batch = [p for p in dict.fromkeys(self.queue) if p not in done]
+            self.queue = []
+            for info in map(macho.read, batch):
+                self.binaries[info.path] = info
+            for path in batch:
+                done.add(path)
+                try:
+                    self.process(path)
+                except RuntimeError as e:
+                    self.errors.append(str(e))
+        log(f"relocated {len(done)} Mach-O files, changed {len(self.changed)}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--name", required=True, help="add-on name: nav2")
+    ap.add_argument("--version", required=True, help="human-readable version, shown by `ros2-macos-addon list`")
+    ap.add_argument("--core-archive", required=True)
+    ap.add_argument("--overlay", required=True, help="the overlay's install directory")
+    ap.add_argument("--out", required=True, help="directory to work in; the combined prefix ends up in <out>/<top>")
+    ap.add_argument("--archive", help="output archive (default: <out>/<name>.tar.zst)")
+    ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX")
+    ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX")
+    ap.add_argument("--alias", action="append", default=[], help="a path that is the core prefix to the overlay's binaries")
+    ap.add_argument("--build-python")
+    a = ap.parse_args()
+
+    top, archive_files = addon.archive_top_and_list(a.core_archive)
+    out = os.path.realpath(a.out)
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    log(f"unpacking {a.core_archive}")
+    zstd = subprocess.Popen(["zstd", "-dc", a.core_archive], stdout=subprocess.PIPE)
+    subprocess.run(["tar", "-xf", "-", "-C", out], stdin=zstd.stdout, check=True)
+    zstd.stdout.close()
+    zstd.wait()
+    prefix = os.path.join(out, top)
+    info = addon.read_info(os.path.join(prefix, addon.CORE_INFO))
+    core_files = addon.file_list(prefix)
+    core_hash = addon.list_hash(core_files)
+    if core_hash != info["files_sha256"] or core_hash != addon.list_hash(archive_files):
+        sys.exit(f"{a.core_archive} does not match its own core.info (file list hash {core_hash[:12]}, "
+                 f"recorded {info['files_sha256'][:12]})")
+    log(f"core {info['slug']}: {len(core_files)} files, file list sha256 {core_hash[:16]}")
+    before = tree_hashes(prefix, core_files)
+
+    p = AddonPackager(a.overlay, prefix, a.alias, core_files)
+    p.stage()
+    for spec in a.dep:
+        name, _, dep_prefix = spec.partition("=")
+        p.add_dep(name, dep_prefix)
+    for spec in a.path_dep:
+        name, _, dep_prefix = spec.partition("=")
+        p.add_dep(name, dep_prefix, on_path=True)
+    if p.collisions:
+        log(f"\n{len(p.collisions)} path(s) collide with the core; an add-on must only add files:")
+        for c in p.collisions[:100]:
+            log("  " + c)
+        sys.exit(1)
+    p.new_files = sorted(set(addon.file_list(prefix)) - set(core_files))
+    p.relocate()
+    p.sign()
+    p.fix_shebangs()
+    p.fix_build_paths()
+    p.fix_parent_prefix_paths()
+    p.fix_spaces_in_exports()
+    if p.errors:
+        log(f"\n{len(p.errors)} problem(s):")
+        for e in p.errors[:200]:
+            log("  " + e)
+        sys.exit(1)
+
+    after = tree_hashes(prefix, core_files)
+    changed = [f for f in core_files if before[f] != after.get(f)]
+    if changed:
+        log(f"\n{len(changed)} core file(s) were modified; an add-on must never touch the core:")
+        for c in changed[:100]:
+            log("  " + c)
+        sys.exit(1)
+    log(f"checked: all {len(core_files)} core files are unchanged")
+
+    # Manifest and binding.
+    meta_dir = os.path.join(prefix, "share", "ros2_macos_addons")
+    os.makedirs(meta_dir, exist_ok=True)
+    with open(os.path.join(meta_dir, f"{a.name}.core"), "w") as f:
+        f.write(f"addon={a.name}\nversion={a.version}\ncore_slug={info['slug']}\ncore_files_sha256={core_hash}\n")
+    manifest = os.path.join(meta_dir, f"{a.name}.files")
+    if os.path.lexists(manifest):
+        sys.exit(f"{manifest} exists: add-on {a.name} is in the core already")
+    core_set = set(core_files)
+    now = addon.file_list(prefix)
+    new_files = sorted(set(now) - core_set - {addon.CORE_INFO})
+    new_files = sorted(set(new_files) | {f"share/ros2_macos_addons/{a.name}.files"})
+    with open(manifest, "w") as f:
+        f.write("\n".join(new_files) + "\n")
+    log(f"{a.name}: {len(new_files)} files added to the core's {len(core_files)}")
+
+    archive = os.path.realpath(a.archive or os.path.join(out, f"{a.name}.tar.zst"))
+    listing = os.path.join(out, f"{a.name}.list")
+    with open(listing, "w") as f:
+        f.write("\n".join(f"{top}/{n}" for n in new_files) + "\n")
+    if os.path.exists(archive):
+        os.remove(archive)
+    tar = subprocess.Popen(["tar", "-cf", "-", "-C", out, "-T", listing], stdout=subprocess.PIPE)
+    subprocess.run(["zstd", "-q", "-19", "-T0", "-o", archive], stdin=tar.stdout, check=True)
+    tar.stdout.close()
+    if tar.wait() != 0:
+        sys.exit("tar failed")
+    os.remove(listing)
+    log(f"archive: {archive} ({os.path.getsize(archive) / 1e6:.1f} MB)")
+    print(prefix)
+
+
+if __name__ == "__main__":
+    main()

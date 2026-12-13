@@ -59,3 +59,12 @@ clean_build_env() {
 
 # Parallelism: every core of the runner (3 on GitHub's M1 runner).
 cpu_count() { sysctl -n hw.ncpu; }
+
+# --- add-ons (addons/<name>, see README "Add-ons") ---------------------------------------
+# Archive name of an add-on for the core of this distro: ros2-jazzy-nav2-macos-arm64.
+addon_archive() { echo "ros2-$(ros2_distro)-$1-macos-$(uname -m)"; }
+# Third-party prefixes of an add-on, in build order (addons/<name>/deps.txt).
+addon_deps() { grep -v -E '^[[:space:]]*(#|$)' "$CI_ROOT/addons/$1/deps.txt"; }
+# The unpacked core an add-on is built on. A path with a space, as a user may have it.
+# shellcheck disable=SC2034  # used by the ci/addon-*.sh scripts that source this file
+ADDON_SCRATCH="$CI_ROOT/.addon-scratch/core prefix"

@@ -58,4 +58,11 @@ built for its ABI. See the \`${DISTRO}\` branch's README, "Using the prefix".
 - \`SHA256SUMS.txt\`: checksum of the archive.
 
 Verify downloads against \`SHA256SUMS.txt\`.
+
+## Add-ons
+
+Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-macos-$(uname -m).tar.zst\`
+(\`SHA256SUMS-<name>.txt\`). Unpack one into the directory the core is in; it adds files to the
+core's prefix and never replaces one. \`ros2-macos-addon list | check | remove <name>\` manages them;
+see "Add-ons" in the \`${DISTRO}\` branch's README.
 EOF

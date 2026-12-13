@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run a packaged prefix the way a user who downloaded it would, and check it works.
 #
-#   tools/smoke_test.sh <prefix> <python venv> [--gui] [--overlay]
+#   tools/smoke_test.sh <prefix> <python venv> [--gui] [--overlay] [--addon <name>]...
 #
 # The tests run under sandbox-exec with reads denied for Homebrew (except the
 # Python the venv was made from and the formulae it links), the build tree,
@@ -11,19 +11,32 @@
 # --overlay also builds tools/overlay (messages, C++ and Python nodes, OpenCV,
 # an RViz plugin) on top of the prefix and runs it, as a user's workspace would;
 # the venv then needs the build tools too (requirements-build.txt).
+# --addon <name> also runs addons/<name>/smoke.sh after the core's checks, in the same
+# sandbox and with the same helpers (check, limit, wait_for, ...); the add-on's archive
+# must already be unpacked into the prefix, and the venv needs addons/<name>/requirements.txt.
+# --addon-only skips the core's own checks, for working on an add-on's (CI never uses it).
 set -uo pipefail
 
 PREFIX="$(cd "$1" && pwd -P)"
 VENV="$(cd "$2" && pwd -P)"
-GUI="" OVERLAY=""
-for arg in "${@:3}"; do
+GUI="" OVERLAY="" ADDONS="" ADDON_ONLY=""
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+args=("${@:3}")
+i=0
+while [[ $i -lt ${#args[@]} ]]; do
+  arg=${args[$i]}
   case $arg in
     --gui) GUI=--gui ;;
+    --addon-only) ADDON_ONLY=1 ;;
     --overlay) OVERLAY="$(cd "$(dirname "${BASH_SOURCE[0]}")/overlay" && pwd -P)" ;;
+    --addon)
+      i=$((i + 1))
+      [[ -f "$ROOT/addons/${args[$i]:-}/smoke.sh" ]] || { echo "no addons/${args[$i]:-}/smoke.sh" >&2; exit 2; }
+      ADDONS+="${args[$i]} " ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
+  i=$((i + 1))
 done
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 BREW="${HOMEBREW_PREFIX:-/opt/homebrew}"
 
 # The interpreter behind the venv, and the Homebrew formulae it links.
@@ -44,7 +57,8 @@ PROFILE="$(mktemp -t ros2-smoke).sb"
 cat > "$PROFILE" <<EOF
 (version 1)
 (allow default)
-(deny file-read* (subpath "$BREW") (subpath "$ROOT/ws") (subpath "$ROOT/.venv") (subpath "$ROOT/.deps") (subpath "$HOME/Developer/ros2_jazzy")
+(deny file-read* (subpath "$BREW") (subpath "$ROOT/ws") (subpath "$ROOT/.venv") (subpath "$ROOT/.deps") (subpath "$ROOT/.addon-scratch")
+                 (regex #"^$ROOT/ws-addon-") (subpath "$HOME/Developer/ros2_jazzy")
                  (subpath "$HOME/Developer/pyside2") (subpath "$HOME/Developer/.jazzy")
                  (subpath "$HOME/Developer/jazzy_ws"))
 (allow file-read* $allow)
@@ -112,6 +126,19 @@ check() {  # check <name> <command...>   (an external command is stopped after $
   else echo "FAIL  $name"; echo "$out" | tail -15 | sed 's/^/      /'; fail=$((fail+1)); fi
 }
 
+# wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
+wait_for() { local n=$(( $1 * 2 )); shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
+has_node() { ros2 node list 2>/dev/null | grep -qx "$1"; }
+# A node that must come up and stay up: it appears in the graph, and the process is alive.
+node_stays_up() {  # node_stays_up <node name> <ros2 run args...>
+  local node=$1 pid ok=1; shift
+  ros2 run "$@" > "node_${node//\//_}.log" 2>&1 & pid=$!
+  wait_for 40 has_node "$node" && sleep 1 && kill -0 $pid 2>/dev/null && ok=0
+  [ $ok -eq 0 ] || tail -5 "node_${node//\//_}.log"
+  pkill -f "$PREFIX/.*${2##*/}"; kill $pid 2>/dev/null; wait $pid 2>/dev/null
+  return $ok
+}
+if [ -z "$ADDON_ONLY" ]; then   # --addon-only skips the core's checks (developing an add-on's)
 # Read something that exists on every Homebrew install; qt@5 may simply be absent.
 # (No -e test first: inside the sandbox the file is invisible either way.)
 check "no Homebrew/build paths readable" bash -c "! head -c1 $BREW/bin/brew >/dev/null 2>&1"
@@ -176,18 +203,6 @@ check "PyKDL (built for this Python)" python3 -c "import PyKDL; print(PyKDL.Vect
 check "cv_bridge (Python fallback)" python3 -c "from cv_bridge import CvBridge; import numpy as np; m=CvBridge().cv2_to_imgmsg(np.zeros((4,4,3),np.uint8),'bgr8'); print(m.encoding)"
 
 # --- desktop packages: each check runs the package, not just finds it -----------------
-# wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
-wait_for() { local n=$(( $1 * 2 )); shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
-has_node() { ros2 node list 2>/dev/null | grep -qx "$1"; }
-# A node that must come up and stay up: it appears in the graph, and the process is alive.
-node_stays_up() {  # node_stays_up <node name> <ros2 run args...>
-  local node=$1 pid ok=1; shift
-  ros2 run "$@" > "node_${node//\//_}.log" 2>&1 & pid=$!
-  wait_for 40 has_node "$node" && sleep 1 && kill -0 $pid 2>/dev/null && ok=0
-  [ $ok -eq 0 ] || tail -5 "node_${node//\//_}.log"
-  pkill -f "$PREFIX/.*${2##*/}"; kill $pid 2>/dev/null; wait $pid 2>/dev/null
-  return $ok
-}
 cat > t.xacro <<'XML'
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="smoke">
@@ -266,6 +281,12 @@ if [ -n "$OVERLAY" ]; then
   # setup.bash sets but which users' processes lose (SIP), and which would hide missing rpaths.
   check "overlay: RViz panel plugin loads" python3 -c "import ctypes, glob, os; [lib] = glob.glob('overlay/install/*/lib/libsmoke_rviz.dylib'); ctypes.CDLL(os.path.abspath(lib))"
 fi
+fi
+# --- add-ons: addons/<name>/smoke.sh, sourced here so it shares the helpers above ----------
+for addon in $ADDONS; do
+  echo "--- add-on $addon"
+  source "$ROOT/addons/$addon/smoke.sh"
+done
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
 EOS
@@ -274,7 +295,7 @@ WORK="$(mktemp -d -t ros2-smoke-work)"
 echo "prefix: $PREFIX"
 echo "python: $VENV -> $PY_REAL"
 env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin TERM="${TERM:-dumb}" USER="$USER" TMPDIR="$TMPDIR" \
-    PREFIX="$PREFIX" VENV="$VENV" WORK="$WORK" BREW="$BREW" GUI="$GUI" OVERLAY="$OVERLAY" \
+    PREFIX="$PREFIX" VENV="$VENV" WORK="$WORK" BREW="$BREW" GUI="$GUI" OVERLAY="$OVERLAY" ADDONS="$ADDONS" ADDON_ONLY="$ADDON_ONLY" ROOT="$ROOT" \
     sandbox-exec -f "$PROFILE" /bin/bash "$RUNNER"
 status=$?
 echo "work dir: $WORK"

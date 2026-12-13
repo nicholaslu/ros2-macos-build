@@ -49,6 +49,9 @@ for d in "${DEPS[@]}"; do
 done
 export PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR%:}"
 
+# shellcheck source=tools/colcon_args.sh
+source "$ROOT/tools/colcon_args.sh"
+
 cd "$WS"
 python3 -m colcon build \
   --metas "$ROOT/colcon.meta" \
@@ -56,21 +59,5 @@ python3 -m colcon build \
   --install-base install \
   --parallel-workers "${PARALLEL_WORKERS:-6}" \
   --event-handlers console_cohesion+ summary+ \
-  --cmake-args \
-    --no-warn-unused-cli -Wno-dev \
-    -DBUILD_TESTING=OFF \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_CXX_STANDARD=17 \
-    -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
-    -DPython3_EXECUTABLE="$PYTHON_VENV/bin/python3" \
-    `# Projects using FindPython (not FindPython3), e.g. PyKDL, read this one;` \
-    `# without it they take whichever python3 is first in PATH.` \
-    -DPython_EXECUTABLE="$PYTHON_VENV/bin/python3" \
-    `# Build every *_vendor package from source instead of taking the library` \
-    `# from Homebrew, so the install carries it.` \
-    -DFORCE_BUILD_VENDOR_PKG=ON \
-    `# cv_bridge's Boost.Python module: Homebrew's boost-python targets another` \
-    `# Python. The pure-Python fallback (patches/) is installed instead.` \
-    -DCV_BRIDGE_DISABLE_PYTHON=ON \
+  --cmake-args "${COLCON_CMAKE_ARGS[@]}" \
   "$@"
