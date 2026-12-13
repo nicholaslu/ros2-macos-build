@@ -20,7 +20,7 @@
 #
 # qt_gui (patches/qt_gui_cpp_macos_cpp_plugins.patch) finds opt/icons/share/icons
 # relative to the prefix. Each theme directory keeps its package's copyright file as
-# COPYRIGHT.
+# COPYRIGHT; the GPL/LGPL/GFDL texts those refer to ship in share/common-licenses.
 source "$(dirname "$0")/../common.sh"
 
 distro="$(sed -n 's/^# ros2-release:[[:space:]]*release-\([a-z]*\)-.*/\1/p' "$ROOT/ros2_macos.repos")"
@@ -179,6 +179,11 @@ copyright("adwaita", fb)
 PY
 
 rm -rf "$DEPS/src/yaru" "$DEPS/src/humanity" "$DEPS/src/adwaita"
+# The COPYRIGHT files point to /usr/share/common-licenses for the GPL, LGPL and
+# GFDL texts; ship those texts with the themes (deps/icons/common-licenses).
+mkdir -p "$OUT/share/common-licenses"
+cp "$ROOT/deps/icons/common-licenses/"* "$OUT/share/common-licenses/"
+cp "$OUT/share/common-licenses/GPL-3" "$OUT/share/common-licenses/GPL"
 make_relocatable "$OUT"
 echo "icons: $(du -sh "$OUT" | cut -f1) in $OUT"
 du -sh "$OUT"/share/icons/*
