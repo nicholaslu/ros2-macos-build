@@ -3,6 +3,10 @@
 # ros2.repos of the release above, minus:
 #   ros2-rust/rosidl_rust  generates Rust bindings for every message package and
 #                          needs cargo; out of scope for these binaries.
+#   ros2/rmw_zenoh         builds zenoh-c with cargo; Ubuntu ships it as a separate
+#                          package (ros-lyrical-rmw-zenoh-cpp), not in the desktop one.
+#                          Without it, rmw_implementation (which depends on its group)
+#                          needs no change; planned as an add-on.
 # plus the repositories at the end, which ros2.repos does not list.
 repositories:
   ament/ament_cmake:
@@ -317,10 +321,6 @@ repositories:
     type: git
     url: https://github.com/ros2/rmw_implementation.git
     version: 3.1.6
-  ros2/rmw_zenoh:
-    type: git
-    url: https://github.com/ros2/rmw_zenoh.git
-    version: 0.10.5
   ros2/ros2_tracing:
     type: git
     url: https://github.com/ros2/ros2_tracing.git

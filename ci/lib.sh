@@ -26,7 +26,7 @@ python_minor() {
 
 # Third-party prefixes of deps/build_all.sh, in build order. pyside6 builds against qt6.
 # shellcheck disable=SC2034  # used by the scripts that source this file
-DEPS=(tinyxml2 eigen pybind11 orocos_kdl bullet openssl lz4 zstd libyaml yaml-cpp googletest freetype assimp opencv icons qt6 pyside6)
+DEPS=(tinyxml2 eigen pybind11 orocos_kdl bullet openssl lz4 zstd libyaml yaml-cpp googletest freetype assimp opencv icons graphviz qt6 pyside6)
 
 # Print a log-folding header on GitHub Actions, a plain one elsewhere.
 group() { if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::group::$*"; else echo "=== $*"; fi; }

@@ -9,8 +9,13 @@ Releases are built by CI (below) and published on the repository's Releases page
 ## Pin
 
 `ros2_macos.repos` is `ros2.repos` of the release in its `# ros2-release:` line,
-minus `ros2-rust/rosidl_rust`, plus `vision_opencv` 4.1.0 and `rqt_image_view` 2.0.7
+minus `ros2-rust/rosidl_rust` and `ros2/rmw_zenoh`, plus `vision_opencv` 4.1.0 and `rqt_image_view` 2.0.7
 (Lyrical's rosdistro versions; marked `# release-bot: follow-apt`, as in ros2-android-build).
+
+`rmw_zenoh` is not included: it builds zenoh-c with Rust, and Ubuntu's desktop package leaves
+it out too (it is `ros-lyrical-rmw-zenoh-cpp`, separate). It will come as an add-on later;
+`rmw_implementation` needs no change without it, and the release bot never adds repositories
+that `ros2_macos.repos` does not list.
 
 ## Build
 
@@ -47,6 +52,7 @@ packages for libraries that are system packages there, so those are built here):
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 6.10.2 | qtbase (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Network, Xml, PrintSupport, Concurrent, Test, Sql without drivers), qtsvg, QtUiTools; frameworks, relocatable. The qt-cmake wrappers and Qt's module-build helpers are not shipped |
 | PySide6 | 6.10.2 | see below |
+| Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-1.0, `opt/graphviz/share/graphviz/COPYING` |
 | Icon themes | Yaru 26.04.5.1ubuntu, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
 
 CMake's `Platform/Darwin.cmake` adds `/opt/homebrew` to the system search path on
@@ -158,14 +164,9 @@ cv_bridge (Python), RViz rendering; and a workspace built on the prefix
 (`tools/overlay`: custom messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an
 RViz plugin on Qt 6).
 
-**Not yet clean.** (1) `rmw_zenoh_cpp`, new in Lyrical and a member of
-`rmw_implementation`'s group, needs `cargo` (its `zenoh_cpp_vendor` builds zenoh-c with
-Rust), which no step here installs; the results above are for a workspace without the
-four `rmw_zenoh` packages, so `./build.sh` as committed stops at `zenoh_cpp_vendor` until
-the maintainer decides between installing Rust and leaving that RMW out. (2) As on the
-other branches, `setup.sh`/`package.sh`/`*.ps1` (and the per-package `local_setup.fish`
-of ament_package) keep the build prefix as a default for POSIX sh, PowerShell and fish
-(bash/zsh locate themselves).
+**Not yet clean.** As on the other branches, `setup.sh`/`package.sh`/`*.ps1` (and the
+per-package `local_setup.fish` of ament_package) keep the build prefix as a default for
+POSIX sh, PowerShell and fish (bash/zsh locate themselves).
 
 ## Patches
 
@@ -176,6 +177,7 @@ of ament_package) keep the build prefix as a default for POSIX sh, PowerShell an
 | `rviz_macos` | OGRE: host architecture only, no Homebrew libraries, SDK detection fixed for Xcode 27 (`execute_process` passed `\| head -n 1` to `xcodebuild` as arguments); `rviz_visual_testing_framework` links `GTest::gtest` (it relied on `GTEST_INCLUDE_DIRS`, which only the old FindGTest module sets) |
 | `fastdds_macos` | shared-memory transport (POSIX semaphores; macOS has no unnamed ones); thread-affinity errors decoded as Mach errors |
 | `qt_gui_cpp_macos_cpp_plugins` | rqt's C++ plugins on PySide6: upstream's Shiboken6 branch is switched on (it was unreachable behind `return()`, and its `QT_VERSION_MAJOR` and `tinyxml2` include were never exercised), Qt's framework directory handed to Shiboken, the SIP (PyQt) bindings not built on macOS; the theme fallback to `opt/icons`; no double delete of the providers on exit |
+| `rqt_bag_plugins_optional_cairo` | a module-level `import cairo`, for a function nothing calls, kept the image timeline plugin from loading without pycairo |
 | `rqt_macos_exit_fixes` | `rqt` leaves with `os._exit` after the GUI is closed (pluginlib's loaders would throw during static destruction) |
 | `cv_bridge_macos` | Python API without Boost.Python; no Boost or build-machine OpenCV paths in the exported CMake |
 | `pybind11_modules_no_libpython` | see above |

@@ -22,6 +22,7 @@ PATCHES = {
     "rosbag2_play_options_size_t": [("ros2/rosbag2", [])],
     "qt_gui_cpp_macos_cpp_plugins": [("ros-visualization/qt_gui_core", [])],
     "rqt_macos_exit_fixes": [("ros-visualization/rqt", [])],
+    "rqt_bag_plugins_optional_cairo": [("ros-visualization/rqt_bag", [])],
     "tf2_ros_buffer_cancel_timer": [("ros2/geometry2", [])],
     "cv_bridge_macos": [("ros-perception/vision_opencv", [])],
 }
