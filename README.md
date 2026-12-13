@@ -149,20 +149,21 @@ needs the interpreter, bad signature, or absolute path in a file used at run tim
 `tools/smoke_test.sh` runs the prefix under `sandbox-exec` with Homebrew (except
 the venv's Python), the build tree and other ROS installs unreadable.
 
-### Results (2026-12-13, `release-lyrical-20260807`, Python 3.14)
+### Results (2026-12-14, `release-lyrical-20260807`, Python 3.14)
 
 | | |
 |---|---|
-| Build | from scratch on a Mac mini (M4, 16 GB, macOS 27.2.1, Xcode 27.2): dependencies from source in 8 min (Qt 3 min, PySide6 1 min); then 373 packages, 0 failures in 11 min, **without `rmw_zenoh`** (below) |
-| `check_relocatable.py` | 845 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix unpacked from the `.tar.zst` in a path with a space, fresh Python 3.14 venv | 16/16 (twice; one earlier run failed the overlay's C++→Python check, see the report); not yet tried on a second Mac |
-| Size | prefix 644 MB, `.tar.zst` 81 MB |
+| Build | from scratch on a Mac mini (M4, 16 GB, macOS 27.2.1, Xcode 27.2), 5 parallel jobs: dependencies from source in 15 min; then 373 packages, 0 failures, nothing skipped, in 26 min |
+| `check_relocatable.py` | 867 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
+| `smoke_test.sh --gui --overlay`, prefix unpacked from the `.tar.zst` in a path with a space, fresh Python 3.14 venv | 17/17, twice; not yet tried on a second Mac |
+| Size | prefix 648 MB, `.tar.zst` 81 MB |
 
 Checked: rclpy, `ros2` CLI and `ros2 launch`, C++↔C++ and C++↔Python pub/sub, rosbag2
-record/info, tf2, rqt plugin discovery (Python and C++ plugins) and icons, PyKDL,
-cv_bridge (Python), RViz rendering; and a workspace built on the prefix
-(`tools/overlay`: custom messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an
-RViz plugin on Qt 6).
+record/info, tf2, rqt plugin discovery (Python and C++ plugins), loading and running
+the rqt plugins (the C++ image_view; topic, bag, plot, graph, console) with no error in
+their logs, rqt icons, PyKDL, cv_bridge (Python), RViz rendering; and a workspace built on
+the prefix (`tools/overlay`: custom messages, C++ and Python nodes, cv_bridge/OpenCV in
+C++, an RViz plugin on Qt 6).
 
 **Not yet clean.** As on the other branches, `setup.sh`/`package.sh`/`*.ps1` (and the
 per-package `local_setup.fish` of ament_package) keep the build prefix as a default for
