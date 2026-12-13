@@ -4,7 +4,7 @@ ROS 2 Humble for macOS on Apple silicon, built from source into one **relocatabl
 prefix: unpack it anywhere, source its setup script, and it runs without Homebrew
 and without `DYLD_LIBRARY_PATH`.
 
-Status: architecture work. No GitHub automation and no releases yet.
+Releases are built by CI (below) and published on the repository's Releases page.
 
 ## Pin
 
@@ -62,6 +62,50 @@ modules are compiled for that ABI, and against NumPy 2.
 PySide2 5.15 was never released for Python > 3.10 or for Apple silicon;
 `deps/pyside2/build.sh` builds 5.15.16 with Debian's patch series (the same
 source Ubuntu 24.04 builds its Python 3.12 PySide2 from) plus `macos.patch`.
+
+## CI and releases
+
+`.github/workflows/build.yml` builds this branch on GitHub's Apple-silicon runner
+(`macos-26`: 3 vCPU, 7 GB RAM, 14 GB disk, 6 h per job) for every push, every pull
+request into the branch and every `release-*` tag. All the logic is in `ci/*.sh`, which
+run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all:
+
+| Script | What it does |
+|---|---|
+| `ci/setup.sh` | `brew install` of `python@3.10`, `llvm`, `zstd` (those not yet installed), then `setup_venv.sh` |
+| `ci/key.sh` | the cache key of `.deps/` (below) |
+| `ci/deps.sh` | `deps/build_all.sh` for the prefixes of `.deps/` that are missing or stale |
+| `ci/workspace.sh` | `prepare.sh` and `build.sh`, in an environment without Homebrew on `PATH` |
+| `ci/package.sh` | `package.sh`, a second relocatability check for runner paths, `out/SHA256SUMS.txt` |
+| `ci/smoke.sh` | unpacks the archive elsewhere and runs `tools/smoke_test.sh --overlay` on it |
+| `ci/meta.sh`, `ci/release-notes.sh` | names, tag/pin check, release description |
+
+**Cache.** Qt, OpenCV, PySide2 and the other `.deps/` prefixes are the slow, rarely
+changing part. They are cached under a key made of every file in `deps/`, the pinned build
+tools, the Python patch version, Xcode and SDK versions, the llvm version, the architecture,
+the deployment target and the checkout path (`ci/key.sh` prints it with its inputs).
+There is no fallback key: a cache for other inputs is never reused. GitHub scopes caches
+to the branch that made them, so pushes to this branch and pull requests into it share
+one cache, while tag builds and `bot/*` builds start with an empty one and build `.deps/`
+from scratch.
+
+**Isolation from the runner's Homebrew.** The image has Homebrew packages preinstalled.
+`ci/deps.sh` and `ci/workspace.sh` run with `PATH` reduced to the build venv and
+`/usr/bin:/bin:/usr/sbin:/sbin`, with the variables that name search paths unset; CMake
+ignores `/opt/homebrew` and `/usr/local` (`deps/no-homebrew.cmake`); `package.sh` fails if
+any Mach-O depends on anything but macOS or the prefix, or a run-time text file names
+`$HOME` or Homebrew; `ci/package.sh` repeats that check for the runner's paths.
+
+**Releases.** Tag a commit of this branch `release-humble-<YYYYMMDD>[-<build>]`, where the
+date is the `# ros2-release:` pin of `ros2_macos.repos` (the build fails if they differ; the
+optional `-<build>` is for respins of the same upstream release). CI builds the tag and
+publishes a GitHub release named after the upstream release, with
+`ros2-humble-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` and `SHA256SUMS.txt`. Other builds
+upload the same files as a workflow artifact. The release bot on `main` proposes new
+upstream releases as pull requests.
+
+The smoke test does not start `rviz2` unless the workflow is run by hand with `gui` set:
+GitHub documents no display or GPU for these runners.
 
 ## What makes the prefix relocatable
 

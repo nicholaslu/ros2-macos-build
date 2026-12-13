@@ -3,3 +3,5 @@ out/
 __pycache__/
 .venv/
 .deps/
+RELEASE_NOTES.md
+.ci-bin/

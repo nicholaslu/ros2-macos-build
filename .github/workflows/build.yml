@@ -1,0 +1,249 @@
+name: Build ROS 2 for macOS
+
+on:
+  push:
+    # One branch per ROS 2 distro; this branch builds Humble.
+    branches: [humble]
+    # Release tags mirror ros2/ros2's scheme, with a trailing build number for
+    # respins of the same upstream release:
+    #   release-humble-20260914-1
+    tags: ['release-*']
+  pull_request:
+    branches: [humble]
+  workflow_dispatch:
+    inputs:
+      gui:
+        description: Also start rviz2 in the smoke test (needs a window server and OpenGL)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+# A newer push to a branch or pull request replaces the build in progress; a tag build
+# (which publishes a release) is never cancelled.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # Also the default of the build scripts; here so the cache key and the notes see it.
+  MACOSX_DEPLOYMENT_TARGET: '14.0'
+
+jobs:
+  build:
+    # Apple silicon, standard (free for public repositories) runner: 3 vCPU (M1),
+    # 7 GB RAM, 14 GB disk, 6 h per job. `macos-latest` is the same hardware but moves
+    # to the next macOS image without notice; the cache key includes the Xcode and SDK
+    # versions, so the image can be changed here without poisoning the cache.
+    runs-on: macos-26
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Every name and label used below comes from the tag (on a tag build) or from
+      # the repos file's pin (on a branch build); ci/meta.sh fails on a tag that
+      # disagrees with the pin.
+      - name: Resolve build metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/meta.sh | tee -a "$GITHUB_OUTPUT"
+
+      - name: Runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --show-sdk-version
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          df -h /
+
+      # python@3.x, llvm and zstd from Homebrew (those the image lacks), then .venv.
+      - name: Install build tools
+        run: ci/setup.sh
+
+      - name: Cache key for .deps
+        id: key
+        run: |
+          set -euo pipefail
+          ci/key.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "key=$(ci/key.sh --key)"
+            echo "paths<<EOF"
+            ci/key.sh --paths
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # Qt, OpenCV and PySide2 take about 40 minutes on this runner and change rarely.
+      # Restore and save are separate steps so a failure further down (the smoke test)
+      # does not lose the prefixes just built. Caches are scoped to the branch that made
+      # them: runs of this branch and pull requests into it share one; tag builds and
+      # bot/* builds fall back to main's caches, so they build .deps from scratch.
+      - name: Restore .deps
+        id: deps-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.key.outputs.paths }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build third-party dependencies
+        run: ci/deps.sh
+
+      - name: Save .deps
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.key.outputs.paths }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build the workspace
+        run: ci/workspace.sh
+
+      - name: Package
+        env:
+          ARCHIVE: ${{ steps.meta.outputs.archive }}
+        run: ci/package.sh "$ARCHIVE"
+
+      # Unpacks the archive elsewhere and runs it under sandbox-exec with Homebrew
+      # unreadable; --overlay also builds a workspace on top of it. rviz2 (--gui) is
+      # tried only on request: GitHub documents no display or GPU for these runners.
+      - name: Smoke test
+        env:
+          ARCHIVE: ${{ steps.meta.outputs.archive }}
+          GUI: ${{ inputs.gui }}
+        run: |
+          if [ "$GUI" = true ]; then
+            ci/smoke.sh "$ARCHIVE" --gui
+          else
+            ci/smoke.sh "$ARCHIVE"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.archive }}
+          path: |
+            out/*.tar.zst
+            out/SHA256SUMS.txt
+          if-no-files-found: error
+          # Already compressed.
+          compression-level: 0
+
+      - name: Upload logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ steps.meta.outputs.slug }}
+          path: |
+            ws/log
+            !ws/log/latest*
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Write release notes
+        if: steps.meta.outputs.release == 'true'
+        env:
+          DISTRO: ${{ steps.meta.outputs.distro }}
+          UPSTREAM: ${{ steps.meta.outputs.upstream }}
+          ARCHIVE: ${{ steps.meta.outputs.archive }}
+        run: ci/release-notes.sh | tee RELEASE_NOTES.md
+
+      - name: Release
+        if: steps.meta.outputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ steps.meta.outputs.name }}
+          body_path: RELEASE_NOTES.md
+          files: |
+            out/*.tar.zst
+            out/SHA256SUMS.txt
+
+  # Only for the ROS release bot (ros-release-bot.yml on main), which commits an
+  # updated repos file to bot/<tag> and starts this workflow on it. Opens the pull
+  # request into the distro branch and mentions the repository owner: ready for
+  # review when the build passed, a draft asking for patch fixes when it failed.
+  report:
+    needs: build
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'bot/') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write          # create the labels
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.build.result }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          branch="$GITHUB_REF_NAME"
+          tag="${branch#bot/}"
+          distro="${tag#release-}"; distro="${distro%%-*}"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          title=$(git log -1 --format=%s)
+
+          if [ "$RESULT" = success ]; then
+            label=ready-to-release
+            cat > body.md <<EOF
+          @${OWNER} [${tag}](https://github.com/ros2/ros2/releases/tag/${tag}) is out. With the updated repos file the build **passed**: [build run](${run_url}) (the prefix is attached to it as an artifact).
+
+          **To release it:** review the changes below, merge, then tag the merged branch. CI builds the tag and publishes the release:
+
+          \`\`\`
+          git fetch origin
+          git tag -a ${tag} -m "${title}" origin/${distro}
+          git push origin ${tag}
+          \`\`\`
+
+          Then update the pin in main's README. Not releasing it? Close this pull request; the bot won't propose ${tag} again.
+          EOF
+          else
+            label=needs-patch
+            build_job=$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs --jq '.jobs[] | select(.name == "build")')
+            failed_step=$(jq -r '[.steps[] | select(.conclusion == "failure") | .name] | first // "unknown"' <<< "$build_job")
+            job_id=$(jq -r .databaseId <<< "$build_job")
+            # Last lines of the job log, without the timestamps.
+            log=$(gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${job_id}/logs" 2> /dev/null | tail -n 80 | cut -d' ' -f2- || true)
+            cat > body.md <<EOF
+          @${OWNER} [${tag}](https://github.com/ros2/ros2/releases/tag/${tag}) is out, but with the updated repos file the build **failed** at step \`${failed_step}\`: [build run](${run_url}). The patches in \`patches/\` probably need updating for the new upstream versions.
+
+          **To fix it:** push the fixes to this branch. Each push builds this pull request again.
+
+          \`\`\`
+          git fetch origin
+          git switch ${branch}
+          \`\`\`
+
+          When it builds, mark this pull request ready, merge, and tag it (\`git tag -a ${tag} origin/${distro}\`, then push the tag). Not releasing it? Close this pull request; the bot won't propose ${tag} again.
+
+          <details><summary>End of the build log</summary>
+
+          ~~~text
+          ${log}
+          ~~~
+
+          </details>
+          EOF
+          fi
+          printf '\n## Changes\n\n' >> body.md
+          git log -1 --format=%b >> body.md
+
+          gh label create ready-to-release --color 0e8a16 --description "Bot update that builds; review and release" --force
+          gh label create needs-patch --color d93f0b --description "Bot update that fails to build; patches need fixing" --force
+
+          existing=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            # Started again by hand: report on the open pull request.
+            gh pr edit "$existing" --add-label "$label"
+            gh pr comment "$existing" --body-file body.md
+          elif [ "$RESULT" = success ]; then
+            gh pr create --base "$distro" --head "$branch" --title "$title" --body-file body.md --label "$label"
+          else
+            gh pr create --base "$distro" --head "$branch" --title "$title" --body-file body.md --label "$label" --draft
+          fi
