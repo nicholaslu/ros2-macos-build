@@ -112,6 +112,7 @@ jobs:
         env:
           ARCHIVE: ${{ steps.meta.outputs.archive }}
           GUI: ${{ inputs.gui }}
+          SMOKE_LOG_DIR: smoke-logs
         run: |
           if [ "$GUI" = true ]; then
             ci/smoke.sh "$ARCHIVE" --gui
@@ -138,6 +139,7 @@ jobs:
           path: |
             ws/log
             !ws/log/latest*
+            smoke-logs
           retention-days: 7
           if-no-files-found: ignore
 

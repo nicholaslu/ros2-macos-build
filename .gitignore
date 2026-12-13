@@ -5,3 +5,4 @@ __pycache__/
 .deps/
 RELEASE_NOTES.md
 .ci-bin/
+smoke-logs/

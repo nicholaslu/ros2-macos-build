@@ -70,13 +70,44 @@ fi
 # its alarm leaves the node running: stop everything started from the prefix.
 cleanup() { pkill -f "$PREFIX/"; pkill -f "$WORK/"; sleep 1; pkill -9 -f "$PREFIX/"; pkill -9 -f "$WORK/"; }
 trap cleanup EXIT
-export ROS_DOMAIN_ID=$((RANDOM % 100 + 1)) ROS_LOG_DIR="$WORK/log" HOME="$WORK"
+# A ROS 2 graph on this machine in the same domain (another build's smoke test, a running
+# robot) shares discovery with this one, and Fast DDS' shared-memory transport can then
+# fail between different versions: pick a domain whose discovery port nobody is bound to.
+for _ in $(seq 50); do
+  ROS_DOMAIN_ID=$((RANDOM % 100 + 1))
+  netstat -an -p udp 2>/dev/null | grep -q -E "\.$((7400 + 250 * ROS_DOMAIN_ID))[[:space:]]" || break
+done
+export ROS_DOMAIN_ID ROS_LOG_DIR="$WORK/log" HOME="$WORK"
 cd "$WORK"
-# perl's alarm: GNU timeout lives in Homebrew, which is denied here.
-limit() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
+# GNU timeout lives in Homebrew, which is denied here, and perl's `alarm` + `exec` only
+# kills the process it exec'ed: `ros2 run` leaves the node it started running, which keeps
+# the pipe or $(...) of the check open, so a check that should fail hangs instead. limit.pl
+# runs the command in its own process group and, on timeout (exit status 124) or when the
+# command is done, kills the whole group (TERM, then KILL: rclpy swallows SIGTERM). SIGINT
+# and SIGTERM sent to limit.pl are passed on to the group (a recorder needs the SIGINT).
+cat > "$WORK/limit.pl" <<'PL'
+my $t = shift @ARGV;
+my $pid = fork();
+die "fork: $!" unless defined $pid;
+if (!$pid) { setpgrp(0, 0); $SIG{INT} = 'DEFAULT'; $SIG{TERM} = 'DEFAULT'; exec @ARGV or exit 127; }
+my $timeout = 0;
+$SIG{ALRM} = sub { $timeout = 1; kill 'TERM', -$pid; select(undef, undef, undef, 1.0); kill 'KILL', -$pid; };
+$SIG{INT} = sub { kill 'INT', -$pid };
+$SIG{TERM} = sub { kill 'KILL', -$pid; exit 143 };
+alarm $t;
+my $r;
+do { $r = waitpid($pid, 0) } while ($r == -1 && $!{EINTR});
+my $st = $?;
+alarm 0;
+kill 'KILL', -$pid;   # what the command left behind in its group
+exit 124 if $timeout;
+exit(($st & 127) ? 128 + ($st & 127) : $st >> 8);
+PL
+limit() { local s=$1; shift; perl "$WORK/limit.pl" "$s" "$@"; }
 pass=0 fail=0
-check() {  # check <name> <command...>
+check() {  # check <name> <command...>   (an external command is stopped after $CHECK_LIMIT s)
   local name=$1; shift
+  if [ "$(type -t "$1")" = file ]; then set -- limit "${CHECK_LIMIT:-600}" "$@"; fi
   if out=$("$@" 2>&1); then echo "PASS  $name"; pass=$((pass+1))
   else echo "FAIL  $name"; echo "$out" | tail -15 | sed 's/^/      /'; fail=$((fail+1)); fi
 }
@@ -89,23 +120,24 @@ check "ros2 pkg list" bash -c "test \$(ros2 pkg list | wc -l) -gt 200"
 
 ros2 run demo_nodes_cpp talker > talker.log 2>&1 & tp=$!
 check "C++ talker -> topic echo" limit 20 ros2 topic echo --once /chatter std_msgs/msg/String
-check "C++ talker -> Python listener" bash -c "perl -e 'alarm 12; exec @ARGV' ros2 run demo_nodes_py listener > listener.log 2>&1; grep -q 'I heard' listener.log"
+check "C++ talker -> Python listener" bash -c "perl $WORK/limit.pl 12 ros2 run demo_nodes_py listener > listener.log 2>&1; grep -q 'I heard' listener.log"
 # Stop the recorder with SIGINT like Ctrl-C: metadata.yaml is written on shutdown.
 # A background job of a non-interactive shell starts with SIGINT ignored, and
 # Python keeps it ignored, so perl restores the default before exec. alarm is a
 # last resort so a recorder that ignores SIGINT fails the check, not the run.
 # Count from the subscription: startup is slow on a cold cache, and "Recording..."
 # can be printed before discovery has found the topic. talker is 1 Hz.
-check "rosbag2 record + info" bash -c "perl -e '\$SIG{INT}=\"DEFAULT\"; alarm 60; exec @ARGV' ros2 bag record -o bag /chatter >bag.log 2>&1 & r=\$!; for i in \$(seq 40); do grep -q 'Subscribed to topic' bag.log && break; sleep 1; done; sleep 4; kill -INT \$r; wait \$r; ros2 bag info bag | grep -E 'Messages: +[1-9]'"
+check "rosbag2 record + info" bash -c "perl $WORK/limit.pl 60 ros2 bag record -o bag /chatter >bag.log 2>&1 & r=\$!; for i in \$(seq 40); do grep -q 'Subscribed to topic' bag.log && break; sleep 1; done; sleep 4; kill -INT \$r; wait \$r; ros2 bag info bag | grep -E 'Messages: +[1-9]'"
 kill $tp 2>/dev/null; wait $tp 2>/dev/null
 
-check "tf2 static transform" bash -c "perl -e 'alarm 4; exec @ARGV' ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
-check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl -e 'alarm 60; exec @ARGV' rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
+check "tf2 static transform" bash -c "perl $WORK/limit.pl 4 ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
+check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl $WORK/limit.pl 60 rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
 # Listing a plugin does not load it. Load the C++ one and Python ones that have broken on
 # PySide2 before, give each a few seconds to run its first refresh (rqt_topic's sort only
 # failed then), and fail on any traceback or plugin load error in the log.
 rqt_load() {
-  local p log pid bad=0
+  local p log pid tp bad=0
+  perl "$WORK/limit.pl" 600 ros2 run demo_nodes_cpp talker > rqt_talker.log 2>&1 & tp=$!
   for p in rqt_image_view/ImageView rqt_topic.topic.Topic rqt_bag.bag.Bag rqt_plot.plot.Plot \
            rqt_graph.ros_graph.RosGraph rqt_console.console.Console; do
     log="rqt_load_${p//[\/.]/_}.log"
@@ -119,6 +151,7 @@ rqt_load() {
       echo "== $p"; grep -E -A4 'Traceback|Error|failed to load|could not load' "$log" | head -20; bad=1
     fi
   done
+  kill $tp 2>/dev/null; wait $tp 2>/dev/null
   return $bad
 }
 check "rqt plugins load and run (C++ image_view, topic, bag, plot, graph, console)" rqt_load
@@ -216,7 +249,7 @@ cv2.imwrite('cam.png', img)" || return 1
 }
 check "image_publisher -> compressed, zstd and theora (encode + decode)" image_transport_codecs
 if [ "$GUI" = "--gui" ]; then
-  check "rviz2 starts and renders" bash -c "perl -e 'alarm 15; exec @ARGV' rviz2 > rviz.log 2>&1; grep -q 'OpenGl version' rviz.log && ! grep -qiE 'segmentation|abort|Library not loaded' rviz.log"
+  check "rviz2 starts and renders" bash -c "perl $WORK/limit.pl 15 rviz2 > rviz.log 2>&1; { grep -q 'OpenGl version' rviz.log && ! grep -qiE 'segmentation|abort|Library not loaded' rviz.log; } || { tail -40 rviz.log; false; }"
 fi
 if [ -n "$OVERLAY" ]; then
   mkdir -p overlay && cp -R "$OVERLAY" overlay/src
@@ -225,10 +258,13 @@ if [ -n "$OVERLAY" ]; then
   set +u; source overlay/install/setup.bash; set -u
   ros2 run smoke_cpp probe_pub > probe_pub.log 2>&1 & pp=$!
   check "overlay: C++ node -> Python node (custom message)" bash -c \
-    "perl -e 'alarm 20; exec @ARGV' ros2 run smoke_py probe_sub | grep 'probe overlay 1.5 \[1.0, 2.0, 3.0\]' || { cat probe_pub.log; false; }"
+    "perl $WORK/limit.pl 20 ros2 run smoke_py probe_sub | grep 'probe overlay 1.5 \[1.0, 2.0, 3.0\]' || { cat probe_pub.log; false; }"
   kill $pp 2>/dev/null; wait $pp 2>/dev/null
-  check "overlay: cv_bridge + OpenCV (C++)" bash -c "perl -e 'alarm 20; exec @ARGV' ros2 run smoke_cv cv_check | grep 'cv_check 64x48 mono8'"
-  check "overlay: RViz panel plugin loads" python3 -c "import ctypes, os; ctypes.CDLL(os.path.abspath('overlay/install/lib/libsmoke_rviz.dylib'))"
+  check "overlay: cv_bridge + OpenCV (C++)" bash -c "perl $WORK/limit.pl 20 ros2 run smoke_cv cv_check | grep 'cv_check 64x48 mono8'"
+  # The overlay is an isolated install (install/<package>/lib). Load the library by its
+  # full path: a bare name would be found through DYLD_LIBRARY_PATH, which the overlay's
+  # setup.bash sets but which users' processes lose (SIP), and which would hide missing rpaths.
+  check "overlay: RViz panel plugin loads" python3 -c "import ctypes, glob, os; [lib] = glob.glob('overlay/install/*/lib/libsmoke_rviz.dylib'); ctypes.CDLL(os.path.abspath(lib))"
 fi
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
@@ -242,4 +278,9 @@ env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin TERM="${TERM:-dumb}" USER="$USER" TMPD
     sandbox-exec -f "$PROFILE" /bin/bash "$RUNNER"
 status=$?
 echo "work dir: $WORK"
+# CI keeps the checks' logs (rviz.log, the rqt logs, ROS's own) when SMOKE_LOG_DIR is set.
+if [ -n "${SMOKE_LOG_DIR:-}" ]; then
+  mkdir -p "$SMOKE_LOG_DIR" && cp "$WORK"/*.log "$SMOKE_LOG_DIR"/ 2>/dev/null
+  cp -R "$WORK/log" "$SMOKE_LOG_DIR/ros-log" 2>/dev/null
+fi
 exit $status
