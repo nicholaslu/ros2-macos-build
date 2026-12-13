@@ -188,7 +188,10 @@ if [ -n "$OVERLAY" ]; then
     "perl $WORK/limit.pl 20 ros2 run smoke_py probe_sub | grep 'probe overlay 1.5 \[1.0, 2.0, 3.0\]' || { cat probe_pub.log; false; }"
   kill $pp 2>/dev/null; wait $pp 2>/dev/null
   check "overlay: cv_bridge + OpenCV (C++)" bash -c "perl $WORK/limit.pl 20 ros2 run smoke_cv cv_check | grep 'cv_check 64x48 mono8'"
-  check "overlay: RViz panel plugin loads" python3 -c "import ctypes, os; ctypes.CDLL(os.path.abspath('overlay/install/lib/libsmoke_rviz.dylib'))"
+  # The overlay is an isolated install (install/<package>/lib). Load the library by its
+  # full path: a bare name would be found through DYLD_LIBRARY_PATH, which the overlay's
+  # setup.bash sets but which users' processes lose (SIP), and which would hide missing rpaths.
+  check "overlay: RViz panel plugin loads" python3 -c "import ctypes, glob, os; [lib] = glob.glob('overlay/install/*/lib/libsmoke_rviz.dylib'); ctypes.CDLL(os.path.abspath(lib))"
 fi
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]
