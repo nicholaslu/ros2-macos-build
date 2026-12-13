@@ -1,42 +1,77 @@
 #!/usr/bin/env bash
-# Boost 1.83.0 headers (Ubuntu 24.04: libboost-dev 1.83.0), only the part ROS needs:
-# `filters` (hence laser_filters) uses boost::circular_buffer, a header-only library.
-# Everything the prefix links is built without Boost (cv_bridge's Python API does not
-# use Boost.Python here), so this is not the whole of Boost: the headers
-# circular_buffer.hpp includes, directly or through any #include or "boost/..." path
-# in them (a superset of what the preprocessor reaches on one platform), about 5 MB
-# instead of 170 MB. The result is compiled once to prove it is complete.
+# Boost 1.83.0 (Ubuntu 24.04: libboost1.83-dev), headers plus the compiled libraries the
+# prefix and its add-ons link. Used by `filters` (boost::circular_buffer, header-only) in
+# the core; OMPL, slam_toolbox and later MoveIt (add-ons) link the libraries.
+#
+# Compiled libraries, shared, unversioned names (b2's --layout=system): atomic, chrono,
+# date_time, filesystem, program_options, regex, serialization, system, thread. Not
+# built: python (nothing links Boost.Python here), mpi, graph_parallel, iostreams
+# (needs zlib/bzip2 builds), locale, log, test, stacktrace, fiber, context, coroutine,
+# contract, json, nowide, wave, timer, cobalt. Add a name to LIBS when a package
+# needs it; the core then ships it and add-ons must not ship a second copy.
 source "$(dirname "$0")/../common.sh"
 VERSION=1.83.0
+LIBS=(atomic chrono date_time filesystem program_options regex serialization system thread)
 tbz="$(fetch https://archives.boost.io/release/$VERSION/source/boost_${VERSION//./_}.tar.bz2 \
   6478edfe2f3305127cffe8caf73ea0176c53769f4bf1585be237eb30798c3b8e)"
 src="$DEPS/src/boost" prefix="$DEPS/boost"
 unpack "$tbz" "$src"
-rm -rf "$prefix" && mkdir -p "$prefix/include" "$prefix/share/boost"
-python3 - "$src" "$prefix" <<'PY'
-import os, re, shutil, sys
-src, prefix = sys.argv[1:]
-pat = re.compile(r'[<"](boost/[A-Za-z0-9_./+-]+\.(?:hpp|h|ipp|cpp))[>"]')
-todo, seen = ["boost/circular_buffer.hpp", "boost/version.hpp"], set()
-while todo:
-    h = todo.pop()
-    if h in seen:
-        continue
-    seen.add(h)
-    path = os.path.join(src, h)
-    if not os.path.isfile(path):
-        continue   # an include for another platform or compiler that does not exist
-    os.makedirs(os.path.dirname(os.path.join(prefix, "include", h)), exist_ok=True)
-    shutil.copy(path, os.path.join(prefix, "include", h))
-    todo += pat.findall(open(path, encoding="utf-8", errors="replace").read())
-shutil.copy(os.path.join(src, "LICENSE_1_0.txt"), os.path.join(prefix, "share/boost/LICENSE_1_0.txt"))
-print(f"boost: {len(seen)} headers")
-PY
-cat > "$DEPS/boost-check.cpp" <<'CPP'
+rm -rf "$prefix"
+cd "$src" || exit 1
+with="$(IFS=,; echo "${LIBS[*]}")"
+./bootstrap.sh --with-toolset=clang --with-libraries="$with" --prefix="$prefix" > "$DEPS/boost-bootstrap.log" 2>&1 \
+  || { tail -30 "$DEPS/boost-bootstrap.log" >&2; exit 1; }
+./b2 -j"$JOBS" toolset=clang link=shared runtime-link=shared threading=multi variant=release \
+  address-model=64 architecture=arm --layout=system --prefix="$prefix" \
+  cxxflags="-std=c++17 -arch $ARCH -isysroot $SDKROOT -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+  linkflags="-arch $ARCH -isysroot $SDKROOT -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+  install > "$DEPS/boost-b2.log" 2>&1 || { tail -40 "$DEPS/boost-b2.log" >&2; exit 1; }
+cd "$ROOT" || exit 1
+
+# b2 gives its dylibs absolute install names; make them @rpath, with the libraries that
+# depend on each other (thread -> atomic, chrono -> system...) finding one another.
+for lib in "$prefix"/lib/libboost_*.dylib; do
+  [[ -L "$lib" ]] && continue
+  install_name_tool -id "@rpath/$(basename "$lib")" "$lib"
+  while read -r dep; do
+    install_name_tool -change "$dep" "@rpath/$(basename "$dep")" "$lib"
+  done < <(otool -L "$lib" | awk 'NR>1 && $1 ~ /\/libboost_/ && $1 !~ /^@rpath/ {print $1}')
+  install_name_tool -add_rpath @loader_path "$lib"
+  codesign --force --sign - "$lib" > /dev/null 2>&1
+done
+mkdir -p "$prefix/share/boost"
+cp "$src/LICENSE_1_0.txt" "$prefix/share/boost/"
+make_relocatable "$prefix"
+
+# Prove it: a program using a header-only library and three compiled ones, built against
+# the prefix through its CMake package, run from where nothing sets DYLD_*.
+chk="$DEPS/boost-check"; rm -rf "$chk"; mkdir -p "$chk"
+cat > "$chk/main.cpp" <<'CPP'
 #include <boost/circular_buffer.hpp>
+#include <boost/filesystem.hpp>
+#include <boost/serialization/vector.hpp>
+#include <boost/archive/text_oarchive.hpp>
+#include <boost/thread.hpp>
+#include <sstream>
 #include <cstdio>
-int main() { boost::circular_buffer<int> b(2); b.push_back(1); b.push_back(2); b.push_back(3);
-  std::printf("%d %d\n", b[0], b[1]); return b[0] == 2 && b[1] == 3 ? 0 : 1; }
+int main() {
+  boost::circular_buffer<int> b(2); b.push_back(1); b.push_back(2); b.push_back(3);
+  std::ostringstream os; { boost::archive::text_oarchive oa(os); std::vector<int> v{1, 2}; oa << v; }
+  int n = 0; boost::thread t([&] { n = 1; }); t.join();
+  std::printf("%d %d %s %zu %d\n", b[0], b[1], boost::filesystem::current_path().c_str(), os.str().size(), n);
+  return b[0] == 2 && b[1] == 3 && n == 1 ? 0 : 1;
+}
 CPP
-clang++ -std=c++17 -I"$prefix/include" "$DEPS/boost-check.cpp" -o "$DEPS/boost-check" && "$DEPS/boost-check" > /dev/null
-rm -f "$DEPS/boost-check" "$DEPS/boost-check.cpp"
+cat > "$chk/CMakeLists.txt" <<'CM'
+cmake_minimum_required(VERSION 3.16)
+project(boost_check CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(Boost 1.83 REQUIRED CONFIG COMPONENTS filesystem serialization thread)
+add_executable(check main.cpp)
+target_link_libraries(check Boost::filesystem Boost::serialization Boost::thread)
+set_target_properties(check PROPERTIES BUILD_RPATH "$ENV{BOOST_PREFIX}/lib")
+CM
+BOOST_PREFIX="$prefix" cmake -S "$chk" -B "$chk/b" -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_TYPE=Release > /dev/null
+cmake --build "$chk/b" > /dev/null && "$chk/b/check" > /dev/null
+rm -rf "$chk" "$DEPS/boost-bootstrap.log" "$DEPS/boost-b2.log"
+du -sh "$prefix" "$prefix"/lib | sed 's/^/boost: /'
