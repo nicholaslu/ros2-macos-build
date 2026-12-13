@@ -9,8 +9,14 @@ Releases are built by CI (below) and published on the repository's Releases page
 ## Pin
 
 `ros2_macos.repos` is `ros2.repos` of the release in its `# ros2-release:` line,
-minus `ros2-rust/rosidl_rust`, plus `vision_opencv` 3.2.1 and `rqt_image_view` 1.2.0
-(Humble's apt versions; marked `# release-bot: follow-apt`, as in ros2-android-build).
+minus `ros2-rust/rosidl_rust`, plus the repositories ros2.repos does not list but Ubuntu's
+`ros-humble-desktop` / `ros-humble-desktop-full` pull in: `vision_opencv`, `rqt_image_view`, `angles`,
+`xacro`, `filters`, `vision_msgs`, `diagnostics`, `image_pipeline`, `image_transport_plugins`,
+`rqt_common_plugins`, `joystick_drivers` (only `joy` and `sdl2_vendor`), `teleop_twist_keyboard`,
+`teleop_twist_joy`, `depthimage_to_laserscan` and `laser_filters`, at Humble's apt versions (marked
+`# release-bot: follow-apt`, as in ros2-android-build). Not included: everything PCL-based (`pcl_msgs`,
+`pcl_conversions`, `pcl_ros`, `perception_pcl`), Gazebo (`gz-*`, `ros_gz`, `sdformat`), and
+`zstd_image_transport`, which Humble does not have.
 
 ## Build
 
@@ -40,6 +46,9 @@ Ubuntu 24.04 where possible:
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
 | PySide2 | 5.15.16 | see below |
+| Boost headers | 1.74.0 | only what `boost/circular_buffer.hpp` (`filters`) and `boost/format.hpp` (`image_view`) include (`opt/boost`, 5 MB); nothing links Boost. `deps/boost/build.sh` compiles a test program against the subset. Licence BSL-1.0 in `opt/boost/share/boost` |
+| SDL2 | 2.0.20 | for `joy`. The version `sdl2_vendor` would download in the middle of the colcon build and keep in its install space; built here instead, so `sdl2_vendor` finds it and installs nothing (`colcon.meta`), as on Ubuntu. Its `-Werror=declaration-after-statement` is turned off (current clang rejects the Cocoa sources) and `sdl2-config` (a script with the prefix in it) is not installed |
+| libogg, libtheora | 1.3.5, 1.1.1 | for `theora_image_transport`. libtheora is autotools only, with a 2009 `config.guess`; `libtheoraenc` is linked against `libtheoradec` (Mach-O wants its symbols) |
 | Icon themes | Yaru 22.04.5, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
 | Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-1.0, `opt/graphviz/share/graphviz/COPYING` |
 
@@ -130,19 +139,22 @@ needs the interpreter, bad signature, or absolute path in a file used at run tim
 `tools/smoke_test.sh` runs the prefix under `sandbox-exec` with Homebrew (except
 the venv's Python), the build tree and other ROS installs unreadable.
 
-### Results (2026-12-13, `release-humble-20260914`, Python 3.10)
+### Results (2026-12-14, `release-humble-20260914`, Python 3.10)
 
 | | |
 |---|---|
-| Build | dependencies from source; then 354 packages, 0 failures (Mac mini, macOS 27.2.1, macOS 27 SDK) |
-| `check_relocatable.py` | 790 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 15/15 on the build machine; 15/15 on a second Mac from the `.tar.zst` (MacBook Air M3, macOS 27.3); both before the rqt load check was added |
-| Size | prefix 539 MB, `.tar.zst` 65 MB |
+| Build | dependencies from source; then 385 packages (354 before the desktop additions), 0 failures, 9 min 44 s clean (MacBook Air M3, macOS 27.3, Xcode 27.1) |
+| `check_relocatable.py` | 899 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
+| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 27/27 from the `.tar.zst` unpacked on the build machine (10 checks for the desktop packages); an earlier 15/15 on a second Mac (macOS 27.3) predates the rqt load check and these |
+| Size | prefix 611 MB, `.tar.zst` 74 MB |
 
 Checked: rclpy, `ros2` CLI, C++↔C++ and C++↔Python pub/sub, rosbag2 record/info,
 tf2, rqt plugin discovery, loading and running rqt plugins (the C++ image_view; topic, bag,
 plot, graph, console) with no error in their logs, PyKDL, cv_bridge (Python),
-RViz rendering; and a workspace built on the prefix (`tools/overlay`: custom
+RViz rendering; the desktop packages (xacro expansion, image_transport's compressed/theora
+encoders and a Theora decoder on an `image_publisher` stream, `image_proc::RectifyNode` in a component container,
+`joy_node`, `teleop_twist_joy`, `depthimage_to_laserscan` and a `laser_filters` chain starting, `teleop_twist_keyboard`,
+`vision_msgs`, `diagnostic_updater`, `angles` and `camera_calibration` importing); and a workspace built on the prefix (`tools/overlay`: custom
 messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an RViz plugin).
 
 Not yet clean, reported only: `setup.sh`/`package.sh`/`*.ps1` keep the build
@@ -163,6 +175,9 @@ prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
 | `pybind11_modules_no_libpython` | see above |
 | `python_orocos_kdl_vendor_relative_hook` | see above |
 | `google_benchmark_vendor_macos` | benchmark 1.5.3 builds with `-Werror`; current Apple clang flags its Mutex wrapper (`-Wthread-safety-analysis`) |
+| `image_view_boost_include_dirs` | `find_package(Boost)` without using `Boost_INCLUDE_DIRS`: `boost/format.hpp` is only found where Boost is in `/usr/include` |
+| `theora_image_transport_find_libraries` | `pkg_check_modules`, which needs a `pkg-config` binary (macOS has none) and whose `-I`/`-L` flags upstream never passed on: found with `find_path`/`find_library`, include directories added |
+| `diagnostic_aggregator_relocatable_example` | `example.launch.py` had the install prefix of the build written into it; it now asks the ament index |
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
 
 After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`.

@@ -1,0 +1,13 @@
+diff --git a/src/ros-perception/image_pipeline/image_view/CMakeLists.txt b/src/ros-perception/image_pipeline/image_view/CMakeLists.txt
+index 27231ef..c4b7891 100644
+--- a/src/ros-perception/image_pipeline/image_view/CMakeLists.txt
++++ b/src/ros-perception/image_pipeline/image_view/CMakeLists.txt
+@@ -13,6 +13,8 @@ find_package(ament_cmake_auto REQUIRED)
+ ament_auto_find_build_dependencies()
+ 
+ find_package(Boost REQUIRED)
++# Boost's headers are in the default include path on Linux only.
++include_directories(SYSTEM ${Boost_INCLUDE_DIRS})
+ find_package(OpenCV REQUIRED)
+ 
+ # Deal with the GUI's

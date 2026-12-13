@@ -13,7 +13,7 @@ OUT="$ROOT/out/$NAME"
 SITE="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 
 # As in build.sh, plus icons: data only (rqt's icon themes, deps/icons), no headers.
-DEPS=(tinyxml2 eigen bullet openssl opencv qt5 icons)
+DEPS=(tinyxml2 eigen bullet openssl opencv boost sdl2 ogg theora qt5 icons)
 dep_args=()
 for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
 # Graphviz: the dot program rqt_graph runs, put on PATH (deps/graphviz).

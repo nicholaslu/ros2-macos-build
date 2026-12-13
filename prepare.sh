@@ -27,4 +27,11 @@ for patch in "$ROOT"/patches/*.patch; do
   fi
   echo "applied $(basename "$patch") ($files files)"
 done
+# Packages of repositories we build only in part: joystick_drivers also holds a Linux
+# joystick driver (joy_linux), a PS3 pad driver over Bluetooth (ps3joy), a SpaceNav
+# driver, a Wiimote driver (wiimote, wiimote_msgs) and the metapackage for them; none is
+# in Ubuntu's desktop, and the first four need Linux interfaces.
+for pkg in joy_linux ps3joy spacenav wiimote wiimote_msgs joystick_drivers; do
+  touch "$SRC/ros-drivers/joystick_drivers/$pkg/COLCON_IGNORE"
+done
 ln -s ../../packages "$SRC/ros2_macos_packages"
