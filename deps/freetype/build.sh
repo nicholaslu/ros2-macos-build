@@ -4,9 +4,11 @@
 # (it is a system package on Ubuntu), and macOS ships none.
 #
 # zlib comes from the SDK; no brotli, bzip2, libpng or HarfBuzz (nothing from Homebrew).
+# The source is the repository's tag archive: download.savannah.gnu.org redirects to
+# rotating mirrors, some of which are unreachable.
 source "$(dirname "$0")/../common.sh"
-tgz="$(fetch https://download.savannah.gnu.org/releases/freetype/freetype-2.14.2.tar.xz \
-  4b62dcab4c920a1a860369933221814362e699e26f55792516d671e6ff55b5e1)"
+tgz="$(fetch https://github.com/freetype/freetype/archive/refs/tags/VER-2-14-2.tar.gz \
+  bfb1eabd7833ee0b559f450a9a9de33337e89b7f2d6a03a556c08a5fb9f0607e freetype-2.14.2.tar.gz)"
 unpack "$tgz" "$DEPS/src/freetype"
 cmake_install "$DEPS/src/freetype" "$DEPS/freetype" \
   -DBUILD_SHARED_LIBS=ON \
