@@ -183,8 +183,8 @@ ros2-macos-addon check     # exit status 1 unless every add-on matches this core
 ros2-macos-addon remove nav2   # deletes exactly the files of share/ros2_macos_addons/nav2.files
 ```
 
-Also install the add-on's Python packages into the venv (`pip install -r requirements-addon-nav2.txt`
-from the release's source tree: `addons/nav2/requirements.txt`).
+Also install the add-on's Python packages into the venv (`pip install -r addons/nav2/requirements.txt`, from this
+branch).
 
 **What the rules are**, and where they are enforced:
 
@@ -217,7 +217,72 @@ Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.p
 
 ### The Nav2 add-on
 
-NAV2_DETAILS
+`addons/nav2/addon.repos` pins what Ubuntu's apt has for jazzy (the release bot follows it): navigation2
+1.3.14 (every package but `nav2_system_tests`), BehaviorTree.CPP 4.11.0, bond_core 4.2.0 (bond, bondcpp,
+bondpy, smclib), robot_localization 3.8.4, slam_toolbox 2.8.5 (with karto_sdk), geographic_msgs 1.0.6,
+backward_ros 1.0.8, tf_transformations 1.1.1: 55 packages, 6829 files, archive 18.8 MB (`ros2-macos-addon list`
+shows `Nav2 1.3.14`). It needs the Python package `transforms3d` (`addons/nav2/requirements.txt`,
+installed into the venv next to `requirements-runtime.txt`).
+
+Left out, because they need Gazebo or are not used without it: `nav2_system_tests`,
+`nav2_minimal_turtlebot_simulation` (`nav2_minimal_tb3_sim`, `nav2_minimal_tb4_sim`; the
+description package `nav2_minimal_tb4_description` and `joint_state_publisher` are not here either),
+`ros_gz_*`, and `ros2_control`/`ros2_controllers` (`nav2_bringup` exec-depends on `diff_drive_controller` and
+`joint_state_broadcaster` for the Gazebo launch files only). Of `nav2_bringup`'s launch files
+`bringup_launch.py`, `localization_launch.py`, `navigation_launch.py`, `slam_launch.py` and `rviz_launch.py` work;
+`tb3_simulation_launch.py`, `tb4_simulation_launch.py`, `cloned_multi_tb3_simulation_launch.py` and
+`unique_multi_tb3_simulation_launch.py` need the (future) Gazebo add-on, and `tb3_loopback_simulation.launch.py` /
+`tb4_loopback_simulation.launch.py` the robot description packages above. `geodesy` (needs pyproj) is left out
+too: `robot_localization` needs only `geographic_msgs`.
+
+Third-party libraries, from source into `.deps/<name>` (`addons/nav2/deps/<name>/build.sh`) and shipped as `opt/<name>`,
+Ubuntu 24.04's versions unless noted. Build times: 10 cores, against the unpacked core.
+
+| | Version | Shipped | Build | Used by |
+|---|---|---|---|---|
+| libpng | 1.6.43 | 0.6 MB | 1 s | GraphicsMagick (PNG maps); not on the task's list |
+| GraphicsMagick (Magick++) | 1.3.42 | 3.5 MB | 19 s | `nav2_map_server`. PGM/PBM/PPM, BMP, TGA and PNG; no JPEG, TIFF or other delegates |
+| libzmq, cppzmq | 4.3.5, 4.10.0 | 1.0 MB | 9 s | BehaviorTree.CPP's Groot2 publisher; no CURVE (libsodium) |
+| xtl, xsimd, xtensor | 0.7.7, 12.1.1, 0.25.0 | 4.4 MB | 2 s | `nav2_mppi_controller` (headers; xtensor without its own xsimd option, which asks for xsimd 11) |
+| nanoflann | 1.5.4 | 0.1 MB | 1 s | `nav2_route` |
+| nlohmann/json | 3.11.3 | 1.0 MB | 1 s | `nav2_route`, `nav2_smac_planner` |
+| GeographicLib | 2.3 | 2.5 MB | 5 s | `robot_localization` |
+| oneTBB | 2021.11.0 | 2.2 MB | 4 s | karto_sdk / `slam_toolbox`; not on the task's list |
+| SuiteSparse | 7.6.1 | 3.4 MB | 17 s | config, AMD, CAMD, COLAMD, CCOLAMD, CHOLMOD, SPQR, CXSparse (Ceres, `slam_toolbox`); BLAS/LAPACK are Accelerate |
+| Ceres Solver | 2.2.0 | 9.3 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; with SuiteSparse and miniglog instead of glog+gflags |
+| OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2); MoveIt reuses it |
+
+Boost (1.83.0) and Eigen are the core's (`opt/boost`, `opt/eigen`): OMPL, `slam_toolbox` and `robot_localization` link
+the core's `libboost_*.dylib`. The SDK's sqlite, zlib and libuuid (`uuid_generate_random` is in libSystem) are used as they are.
+
+Patches (`addons/nav2/patches/`; the first five come from the user's macOS/iOS tree, checked against jazzy's sources):
+
+| Patch | Why |
+|---|---|
+| `nav2_util_apple_realtime_priority` | `setSoftRealTimePriority()` called `sched_setscheduler`, which Apple platforms lack: `pthread_setschedparam` on the calling thread |
+| `nav2_werror_gcc_only` | `nav2_package()` and `nav2_rviz_plugins` compile with `-Werror -Wextra`; Apple Clang warns about more (unused parameters in `nav2_smac_planner`, an override not marked `override` in RViz's headers). `-Werror` with GCC only, as Nav2 is developed |
+| `nav2_route_template_keyword` | `node->template create_client<SrvT>`: Clang requires `template` on a call through a dependent type |
+| `nav2_rviz_plugins_undefined_methods` | `CostmapCostTool::updateAutoDeactivate()` and `DockingPanel::onStartup()` were declared and one connected, never defined; a Linux shared library leaves that to run time, a Mac one does not link. Defined empty, which is what they did |
+| `backward_ros_apple_linker` | backward_ros's CMake hook put `-Wl,--no-as-needed ... -Wl,--as-needed` into every executable of every package that finds it; Apple's linker rejects those (even CMake's FindThreads check in `nav2_route`) |
+| `nav2_behavior_tree_template_keyword` | the same `template` keyword, for `blackboard->template set<std::chrono::milliseconds>(...)` in `bt_action_server_impl.hpp` (jazzy only; the iOS tree is a newer snapshot) |
+| `nav2_mppi_controller_apple_clang` | `CMAKE_CXX_COMPILER_ID STREQUAL "Clang"` is false for Apple's Clang (`AppleClang`), so GCC's `-fconcepts` was passed to it |
+| `nav2_smac_planner_unused_omp_header` | `a_star.cpp` includes `<omp.h>` and uses nothing from it; Apple Clang has no OpenMP, and a libomp is not worth shipping for an unused include |
+| `slam_toolbox_no_pkgconfig_g2o` | `find_package(PkgConfig REQUIRED)` and `find_package(G2O REQUIRED)`, neither used (there is no `pkg-config` on macOS, and no g2o on Ubuntu's dependency list either) |
+
+The iOS tree's `behaviortree_cpp_without_examples` is not a patch here: `addons/nav2/colcon.meta` passes
+`-DBTCPP_EXAMPLES=OFF -DBTCPP_BUILD_TOOLS=OFF` to that package (a per-package `cmake-args` entry is appended to
+the global ones, unlike a second `--cmake-args`). Its Groot2 link stays: libzmq is a dependency above. BehaviorTree.CPP's
+own vendored cppzmq, JSON and tinyxml2 are used; the ZeroMQ prefix serves libzmq. `addons/build.sh` also puts the add-on's
+`.deps/*/include` on `CPATH` while it builds: `nav2_route` includes `<nanoflann.hpp>` and `<nlohmann/json.hpp>` without
+finding them through CMake, expecting `/usr/include` (a workspace that includes `nav2_route`'s headers needs the same).
+
+The smoke checks (`addons/nav2/smoke.sh`) run, in the core's sandbox and without `DYLD_*`: `ros2-macos-addon`;
+`nav2_map_server` publishing `/map` from a PGM and from a PNG; `nav2_bringup`'s own `navigation_launch.py` with its
+own `nav2_params.yaml` (MPPI controller, route, docking, bt_navigator with all of Nav2's BT plugins ...) activated
+by its lifecycle manager over a static map, static TF and a fake `/odom`, then `ros2 action send_goal
+/compute_path_to_pose` with NavFn, SmacPlannerHybrid (OMPL) and SmacPlanner2D, and `/smooth_path` with the Ceres-based
+constrained smoother; `robot_localization`'s EKF fusing an odometry; slam_toolbox, AMCL and the costmap node starting;
+every `nav2_*_bt_node` library loading; and, with `--gui`, `rviz2 -d nav2_default_view.rviz` creating Nav2's panels.
 
 ## Patches
 
