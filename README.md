@@ -1,0 +1,60 @@
+# ros2-macos-build
+
+Build [ROS 2](https://docs.ros.org/) from source for macOS on Apple silicon into one
+**relocatable** prefix: unpack it anywhere, source its setup script, and it runs
+without Homebrew and without `DYLD_LIBRARY_PATH`.
+
+**This branch carries no build files.** The build lives on one branch per ROS 2
+distro, each self-contained: its own pinned `ros2_macos.repos`, patch set, scripts
+and CI workflow. Pick the branch for the distro you want.
+
+| Branch | Distro | Upstream pin | Python | Upstream EOL |
+|---|---|---|---|---|
+| [`humble`](../../tree/humble) | Humble Hawksbill | `release-humble-20260914` | 3.10 | May 2027 |
+| [`jazzy`](../../tree/jazzy)   | Jazzy Jalisco    | `release-jazzy-20260618`  | 3.12 | May 2029 |
+
+Each branch's pin is the `# ros2-release:` line at the top of its `ros2_macos.repos`
+and matches an official [ros2/ros2 release](https://github.com/ros2/ros2/releases)
+tag. That line is the single source of truth: CI refuses to publish a release whose
+tag disagrees with it. A `lyrical` branch will join the table when it exists; the
+bot skips distros without a branch.
+
+### New upstream releases
+
+A [scheduled workflow](.github/workflows/ros-release-bot.yml) checks `ros2/ros2`
+daily. When a distro has a published release newer than its pin, the bot updates
+that branch's repos file on a `bot/<tag>` branch (repositories missing from
+`ros2.repos`, such as `vision_opencv` and `rqt_image_view`, follow the distro's apt
+repository), builds it on a macOS runner, and opens a pull request into the distro
+branch: ready for review if it built, a draft asking for patch fixes if it did not.
+Merging and tagging stay manual. Each release is proposed once; close the pull
+request to skip it. It can also be started from the Actions tab, with a dry-run
+option.
+
+The repository needs Settings > Actions > General > Workflow permissions >
+**Allow GitHub Actions to create and approve pull requests**.
+
+## Prebuilt prefixes
+
+Most people want [Releases](../../releases) rather than a build. Each release is
+tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
+`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` plus `SHA256SUMS.txt`.
+
+```
+shasum -a 256 -c SHA256SUMS.txt
+tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst      # needs zstd
+python3.12 -m venv ~/ros2-venv                       # python3.10 for Humble
+~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the distro's branch
+source ~/ros2-venv/bin/activate
+source ros2-jazzy-20260618-macos-arm64/setup.bash
+```
+
+## Building
+
+```
+git clone <this repository>
+cd ros2-macos-build && git switch jazzy                  # or humble
+ci/build.sh                                              # the steps CI runs
+```
+
+See the branch's README for the details.
