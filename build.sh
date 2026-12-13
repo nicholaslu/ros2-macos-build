@@ -36,6 +36,17 @@ export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 
 export CMAKE_PREFIX_PATH="$dep_prefixes$PYSIDE6_PREFIX${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 export PATH="$PYSIDE6_PREFIX/bin:$PATH"   # shiboken6 generator
+# The shiboken6 generator links @rpath/libclang.dylib. deps/pyside6/build.sh gave it an
+# rpath into .deps/pyside6-build, a scratch directory that CI removes and the .deps cache
+# does not hold, so point it at the active Xcode's libclang (the one it was built with).
+LIBCLANG="${LIBCLANG:-$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/libclang.dylib}"
+[[ -f "$LIBCLANG" ]] || { echo "missing $LIBCLANG (set LIBCLANG)" >&2; exit 1; }
+gen="$PYSIDE6_PREFIX/bin/shiboken6"
+if ! otool -l "$gen" | grep -q "path $(dirname "$LIBCLANG") "; then
+  install_name_tool -add_rpath "$(dirname "$LIBCLANG")" "$gen"
+  codesign --force --sign - "$gen" 2> /dev/null
+fi
+"$gen" --version > /dev/null || { echo "shiboken6 does not run" >&2; exit 1; }
 # Never search Homebrew (see the file); also reaches ament_vendor sub-builds.
 export CMAKE_TOOLCHAIN_FILE="$ROOT/deps/no-homebrew.cmake"
 # Only the .pc files of the libraries above; none of Homebrew's.
