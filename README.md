@@ -12,12 +12,13 @@ and CI workflow. Pick the branch for the distro you want.
 |---|---|---|---|---|
 | [`humble`](../../tree/humble) | Humble Hawksbill | `release-humble-20260914` | 3.10 | May 2027 |
 | [`jazzy`](../../tree/jazzy)   | Jazzy Jalisco    | `release-jazzy-20260618`  | 3.12 | May 2029 |
+| [`lyrical`](../../tree/lyrical) | Lyrical Luth | `release-lyrical-20260807` | 3.14 | May 2031 |
 
 Each branch's pin is the `# ros2-release:` line at the top of its `ros2_macos.repos`
 and matches an official [ros2/ros2 release](https://github.com/ros2/ros2/releases)
 tag. That line is the single source of truth: CI refuses to publish a release whose
-tag disagrees with it. A `lyrical` branch will join the table when it exists; the
-bot skips distros without a branch.
+tag disagrees with it. Lyrical builds with Qt 6 and PySide6, as Ubuntu 26.04 does; it does not
+have the desktop additions of the other branches yet. The bot skips distros without a branch.
 
 ### New upstream releases
 
@@ -44,7 +45,7 @@ tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
 ```
 shasum -a 256 -c SHA256SUMS.txt
 tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst      # needs zstd
-python3.12 -m venv ~/ros2-venv                       # python3.10 for Humble
+python3.12 -m venv ~/ros2-venv                       # 3.10 for Humble, 3.14 for Lyrical
 ~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the distro's branch
 source ~/ros2-venv/bin/activate
 source ros2-jazzy-20260618-macos-arm64/setup.bash
@@ -54,7 +55,7 @@ source ros2-jazzy-20260618-macos-arm64/setup.bash
 
 ```
 git clone <this repository>
-cd ros2-macos-build && git switch jazzy                  # or humble
+cd ros2-macos-build && git switch jazzy                  # or humble, lyrical
 ci/build.sh                                              # the steps CI runs
 ```
 
@@ -84,8 +85,8 @@ only what they need and each add-on builds in its own CI job.
 
 | Item | Status |
 |---|---|
-| Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | in progress (jazzy, then humble) |
-| Lyrical branch (Qt 6, PySide6, Python 3.14) | built; not published yet |
+| Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on jazzy and humble |
+| Lyrical: the desktop additions of jazzy and humble | next for lyrical |
 | **Nav2** add-on (navigation2, nav2_bringup; no simulation packages) | next; defines the add-on tooling |
 | **Gazebo** Harmonic add-on | feasibility probe first |
 | **MoveIt 2** add-on | after Nav2; shares Boost and OMPL with it |
