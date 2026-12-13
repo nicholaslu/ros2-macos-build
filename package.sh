@@ -22,6 +22,10 @@ dep_args+=(--path-dep "graphviz=$ROOT/.deps/graphviz")
 "$PY" "$ROOT/tools/package.py" "$ROOT/ws/install" "$OUT" \
   --python-site "$SITE" --build-python "$PY" \
   "${dep_args[@]}"
+# Who this core is, for the add-ons built on it (tools/addon.py, README "Add-ons"): the
+# release slug from the archive name, and a hash of the file list.
+slug="${NAME#ros2-}"; slug="${slug%-macos-*}"
+"$PY" "$ROOT/tools/addon.py" core-info "$OUT" "$slug"
 "$PY" "$ROOT/tools/check_relocatable.py" "$OUT" \
   --forbid "$HOME" --forbid "$(brew --prefix)"
 

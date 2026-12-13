@@ -1,0 +1,76 @@
+#!/bin/bash
+# Manage the add-ons (Nav2, ...) unpacked into this prefix.
+#
+#   ros2-macos-addon list            installed add-ons and whether each matches this core
+#   ros2-macos-addon check           exit 1 unless every add-on matches this core and is complete
+#   ros2-macos-addon remove <name>   delete exactly the files listed in the add-on's manifest
+#
+# An add-on archive has the same top directory as the core archive; unpacking it next to the
+# core (tar -xf) puts its files into this prefix and never overwrites a core file. It records
+# the core it was built for in share/ros2_macos_addons/<name>.core, and this core records
+# itself in share/ros2_macos_runtime/core.info (release slug and a hash of its file list).
+# Plain bash 3.2 and POSIX tools: it runs before anything else works.
+set -u
+PREFIX="$(cd "$(dirname "$0")/.." && pwd -P)"
+DIR="$PREFIX/share/ros2_macos_addons"
+CORE_INFO="$PREFIX/share/ros2_macos_runtime/core.info"
+
+get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
+core_slug="$(get "$CORE_INFO" slug)"
+core_hash="$(get "$CORE_INFO" files_sha256)"
+names() { for f in "$DIR"/*.core; do [ -e "$f" ] && basename "$f" .core; done; }
+
+# status <name>: prints "ok", or why not.
+status() {
+  local info="$DIR/$1.core" slug hash missing=0 line
+  slug="$(get "$info" core_slug)"; hash="$(get "$info" core_files_sha256)"
+  if [ -z "$core_hash" ]; then echo "this core has no $CORE_INFO"; return 1; fi
+  if [ "$slug" != "$core_slug" ] || [ "$hash" != "$core_hash" ]; then
+    echo "built for core $slug (${hash:0:12}), this is $core_slug (${core_hash:0:12})"; return 1
+  fi
+  if [ ! -f "$DIR/$1.files" ]; then echo "manifest $1.files is missing"; return 1; fi
+  while IFS= read -r line; do
+    [ -e "$PREFIX/$line" ] || [ -L "$PREFIX/$line" ] || missing=$((missing + 1))
+  done < "$DIR/$1.files"
+  if [ "$missing" -gt 0 ]; then echo "$missing files of its manifest are missing"; return 1; fi
+  echo ok
+}
+
+case "${1:-}" in
+  list)
+    n=0
+    for name in $(names); do
+      n=$((n + 1))
+      printf '%-12s %-24s %s\n' "$name" "$(get "$DIR/$name.core" version)" "$(status "$name")"
+    done
+    [ "$n" -gt 0 ] || echo "no add-ons installed in $PREFIX"
+    ;;
+  check)
+    bad=0
+    for name in $(names); do
+      s="$(status "$name")" || { echo "add-on $name: $s" >&2; bad=1; }
+    done
+    exit $bad
+    ;;
+  remove)
+    name="${2:-}"
+    [ -n "$name" ] && [ -f "$DIR/$name.files" ] || { echo "no add-on '${name}' installed (see: ros2-macos-addon list)" >&2; exit 1; }
+    count=0
+    while IFS= read -r line; do
+      case "$line" in /*|*..*|"") echo "refusing manifest entry '$line'" >&2; exit 1 ;; esac
+      rm -f "$PREFIX/$line" && count=$((count + 1))
+    done < "$DIR/$name.files"
+    # Directories the add-on created and nothing else uses (Python's __pycache__ appears at run time).
+    sed 's|/[^/]*$||' "$DIR/$name.files" | sort -u | awk '{ print length($0), $0 }' | sort -rn | cut -d' ' -f2- |
+    while IFS= read -r d; do
+      [ -d "$PREFIX/$d" ] || continue
+      if [ -d "$PREFIX/$d/__pycache__" ] && [ "$(ls -A "$PREFIX/$d" | wc -l)" -eq 1 ]; then rm -rf "${PREFIX:?}/$d/__pycache__"; fi
+      rmdir "$PREFIX/$d" 2>/dev/null
+    done
+    echo "removed add-on $name: $count files"
+    ;;
+  *)
+    echo "usage: ros2-macos-addon list | check | remove <name>" >&2
+    exit 2
+    ;;
+esac
