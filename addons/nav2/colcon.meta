@@ -1,0 +1,10 @@
+{
+  "names": {
+    "behaviortree_cpp": {
+      "cmake-args": [
+        "-DBTCPP_EXAMPLES=OFF",
+        "-DBTCPP_BUILD_TOOLS=OFF"
+      ]
+    }
+  }
+}

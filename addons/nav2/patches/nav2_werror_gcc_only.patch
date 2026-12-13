@@ -1,0 +1,37 @@
+diff --git a/src/ros-planning/navigation2/nav2_common/cmake/nav2_package.cmake b/src/ros-planning/navigation2/nav2_common/cmake/nav2_package.cmake
+index 3f49771..06999cb 100644
+--- a/src/ros-planning/navigation2/nav2_common/cmake/nav2_package.cmake
++++ b/src/ros-planning/navigation2/nav2_common/cmake/nav2_package.cmake
+@@ -37,7 +37,13 @@ macro(nav2_package)
+   endif()
+ 
+   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+-    add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wdeprecated -fPIC -Wshadow -Wnull-dereference)
++    add_compile_options(-Wall -Wextra -Wpedantic -Wdeprecated -fPIC -Wshadow -Wnull-dereference)
++    # Warnings are errors with GCC, which Nav2 is developed with. Clang warns
++    # about more - an override not marked override, on the Mac - and those
++    # stay warnings rather than stopping the build.
++    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
++      add_compile_options(-Werror)
++    endif()
+     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wnon-virtual-dtor>")
+   endif()
+ 
+diff --git a/src/ros-planning/navigation2/nav2_rviz_plugins/CMakeLists.txt b/src/ros-planning/navigation2/nav2_rviz_plugins/CMakeLists.txt
+index 3f6f619..0a9bcf7 100644
+--- a/src/ros-planning/navigation2/nav2_rviz_plugins/CMakeLists.txt
++++ b/src/ros-planning/navigation2/nav2_rviz_plugins/CMakeLists.txt
+@@ -7,7 +7,12 @@ if(NOT CMAKE_CXX_STANDARD)
+ endif()
+ 
+ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+-  add_compile_options(-Wall -Wextra -Wpedantic -Werror)
++  add_compile_options(-Wall -Wextra -Wpedantic)
++  # Errors with GCC only, as nav2_package() has it: Clang also warns about an
++  # override not marked override, which rviz_common's own headers invite.
++  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
++    add_compile_options(-Werror)
++  endif()
+ endif()
+ 
+ # Qt5 boilerplate options from http://doc.qt.io/qt-5/cmake-manual.html

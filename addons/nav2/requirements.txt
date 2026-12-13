@@ -1,0 +1,3 @@
+# Python packages the Nav2 add-on needs at run time, on top of requirements-runtime.txt
+# (the smoke test installs both into its fresh venv).
+transforms3d==0.4.2

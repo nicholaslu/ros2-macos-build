@@ -1,0 +1,32 @@
+diff --git a/src/ros-planning/navigation2/nav2_rviz_plugins/src/costmap_cost_tool.cpp b/src/ros-planning/navigation2/nav2_rviz_plugins/src/costmap_cost_tool.cpp
+index 0f0a9ad..f24c960 100644
+--- a/src/ros-planning/navigation2/nav2_rviz_plugins/src/costmap_cost_tool.cpp
++++ b/src/ros-planning/navigation2/nav2_rviz_plugins/src/costmap_cost_tool.cpp
+@@ -53,6 +53,12 @@ void CostmapCostTool::onInitialize()
+ void CostmapCostTool::activate() {}
+ void CostmapCostTool::deactivate() {}
+ 
++// The property is read where it matters, when a cost has been reported;
++// nothing needs doing when it changes. Declared and connected, but never
++// defined: a Linux shared library leaves that to run time, a Mac one will not
++// link.
++void CostmapCostTool::updateAutoDeactivate() {}
++
+ int CostmapCostTool::processMouseEvent(rviz_common::ViewportMouseEvent & event)
+ {
+   int flags = 0;
+diff --git a/src/ros-planning/navigation2/nav2_rviz_plugins/src/docking_panel.cpp b/src/ros-planning/navigation2/nav2_rviz_plugins/src/docking_panel.cpp
+index 62304a8..fa4a9af 100644
+--- a/src/ros-planning/navigation2/nav2_rviz_plugins/src/docking_panel.cpp
++++ b/src/ros-planning/navigation2/nav2_rviz_plugins/src/docking_panel.cpp
+@@ -257,6 +257,10 @@ DockingPanel::DockingPanel(QWidget * parent)
+     use_dock_id_checkbox_, &QCheckBox::stateChanged, this, &DockingPanel::dockIdCheckbox);
+ }
+ 
++// Declared, as Nav2Panel's is, but never connected nor defined; defined empty
++// so the library links on the Mac, where nothing may be left undefined.
++void DockingPanel::onStartup() {}
++
+ void DockingPanel::onInitialize()
+ {
+   auto node = getDisplayContext()->getRosNodeAbstraction().lock()->get_raw_node();

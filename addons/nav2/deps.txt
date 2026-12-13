@@ -1,0 +1,12 @@
+# Third-party prefixes of the Nav2 add-on (.deps/<name>, shipped as opt/<name>), in build order.
+png
+graphicsmagick
+zeromq
+xtensor
+nanoflann
+nlohmann_json
+geographiclib
+tbb
+suitesparse
+ceres
+ompl

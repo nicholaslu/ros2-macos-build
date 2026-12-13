@@ -1,0 +1,12 @@
+diff --git a/src/ros-planning/navigation2/nav2_smac_planner/src/a_star.cpp b/src/ros-planning/navigation2/nav2_smac_planner/src/a_star.cpp
+index 52b94db..da69999 100644
+--- a/src/ros-planning/navigation2/nav2_smac_planner/src/a_star.cpp
++++ b/src/ros-planning/navigation2/nav2_smac_planner/src/a_star.cpp
+@@ -13,7 +13,6 @@
+ // See the License for the specific language governing permissions and
+ // limitations under the License. Reserved.
+ 
+-#include <omp.h>
+ #include <cmath>
+ #include <stdexcept>
+ #include <memory>

@@ -1,0 +1,13 @@
+diff --git a/src/ros-planning/navigation2/nav2_route/include/nav2_route/plugins/route_operation_client.hpp b/src/ros-planning/navigation2/nav2_route/include/nav2_route/plugins/route_operation_client.hpp
+index 1d0da3c..6b49052 100644
+--- a/src/ros-planning/navigation2/nav2_route/include/nav2_route/plugins/route_operation_client.hpp
++++ b/src/ros-planning/navigation2/nav2_route/include/nav2_route/plugins/route_operation_client.hpp
+@@ -168,7 +168,7 @@ protected:
+             "Route operation service (" + getName() + ") failed to lock node.");
+         }
+         auto client =
+-          node->create_client<SrvT>(srv_name, true);
++          node->template create_client<SrvT>(srv_name, true);
+         response = callService(client, req);
+       }
+     } catch (const std::exception & e) {

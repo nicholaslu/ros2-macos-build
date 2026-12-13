@@ -1,0 +1,14 @@
+diff --git a/src/ros-planning/navigation2/nav2_mppi_controller/CMakeLists.txt b/src/ros-planning/navigation2/nav2_mppi_controller/CMakeLists.txt
+index 391923e..0482fbb 100644
+--- a/src/ros-planning/navigation2/nav2_mppi_controller/CMakeLists.txt
++++ b/src/ros-planning/navigation2/nav2_mppi_controller/CMakeLists.txt
+@@ -94,7 +94,8 @@ add_library(mppi_critics SHARED
+ set(libraries mppi_controller mppi_critics)
+ 
+ foreach(lib IN LISTS libraries)
+-  if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
++  # MATCHES: Apple's Clang is "AppleClang", which STREQUAL "Clang" does not catch, and it has no -fconcepts.
++  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+     # Clang: use C++20 and optimization, omit -fconcepts
+     target_compile_features(${lib} PUBLIC cxx_std_20)
+   else()

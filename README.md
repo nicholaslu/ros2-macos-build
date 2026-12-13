@@ -46,7 +46,7 @@ Ubuntu 24.04 where possible:
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
 | PySide2 | 5.15.16 | see below |
-| Boost | 1.83.0 | all headers (`opt/boost/include`, 178 MB) and the compiled libraries the core's add-ons link, shared, as `libboost_<name>.dylib`: atomic, chrono, date_time, filesystem, program_options, regex, serialization, system, thread (1.9 MB). Used in the core only by `filters` (`circular_buffer`, header-only); OMPL, slam_toolbox and the other add-ons link the libraries, so an add-on never ships a second Boost. A library missing here (log, iostreams, ...) is added to `LIBS` in `deps/boost/build.sh`. `build.sh` compiles and runs a program against it through its CMake package. Licence BSL-1.0 in `opt/boost/share/boost` |
+| Boost | 1.83.0 | all headers (`opt/boost/include`, 178 MB) and the compiled libraries the core's add-ons link, shared, as `libboost_<name>.dylib`: atomic, chrono, date_time, filesystem, program_options, regex, serialization (and wserialization), system, thread (1.9 MB). Used in the core only by `filters` (`circular_buffer`, header-only); OMPL, slam_toolbox and the other add-ons link the libraries, so an add-on never ships a second Boost. A library missing here (log, iostreams, ...) is added to `LIBS` in `deps/boost/build.sh`. `build.sh` compiles and runs a program against it through its CMake package. Licence BSL-1.0 in `opt/boost/share/boost` |
 | SDL2 | 2.30.0 | for `joy`. `sdl2_vendor` would download SDL 2.0.20 in the middle of the colcon build and keep a copy in its install space; with this prefix on the path it installs nothing (`colcon.meta`), as on Ubuntu |
 | libogg, libtheora | 1.3.5, 1.1.1 | for `theora_image_transport` (same versions on Ubuntu 22.04 and 24.04). libtheora is autotools only, with a 2009 `config.guess`; `libtheoraenc` is linked against `libtheoradec` (Mach-O wants its symbols) |
 | Icon themes | Yaru 24.04.2, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
@@ -160,6 +160,65 @@ messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an RViz plugin).
 Not yet clean, reported only: `setup.sh`/`package.sh`/`*.ps1` keep the build
 prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
 
+## Add-ons
+
+Big stacks ship as separate archives of the same release, built on top of that exact core
+prefix and installed **into** it, like `apt install ros-jazzy-navigation2` adds files to
+`/opt/ros/jazzy`. The core archive stays as it is.
+
+| Add-on | Archive | Contents |
+|---|---|---|
+| `nav2` | `ros2-jazzy-nav2-macos-arm64.tar.zst` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox; see "The Nav2 add-on" |
+
+**Install, check, remove.** An add-on archive has the same top directory as the core's, so
+unpacking it next to the core puts its files into the core's `lib/`, `share/`, `include/` and
+`opt/`. The core's own `setup.bash` finds them (the colcon and ament indexes just gain entries):
+
+```bash
+tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst          # the core, once
+tar -xf ros2-jazzy-nav2-macos-arm64.tar.zst              # into the same directory
+source ros2-jazzy-20260618-macos-arm64/setup.bash
+ros2-macos-addon list      # nav2   Nav2 1.3.14 ...   ok
+ros2-macos-addon check     # exit status 1 unless every add-on matches this core and is complete
+ros2-macos-addon remove nav2   # deletes exactly the files of share/ros2_macos_addons/nav2.files
+```
+
+Also install the add-on's Python packages into the venv (`pip install -r requirements-addon-nav2.txt`
+from the release's source tree: `addons/nav2/requirements.txt`).
+
+**What the rules are**, and where they are enforced:
+
+- *An add-on only adds files.* `tools/package_addon.py` compares every path of the overlay and
+  of its third-party prefixes with the core archive's file list and fails on a collision; it also
+  hashes every core file before and after, so no step can have touched one. Libraries both the
+  core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`; one that two
+  add-ons need but the core does not (OMPL: Nav2's `nav2_smac_planner`, MoveIt next) belongs to
+  the first add-on, as `opt/ompl`, and the later one depends on it.
+- *Everything is relative to one prefix.* The add-on's Mach-O files get `@loader_path` rpaths
+  exactly as the core's (`tools/package.py`), pointing into the same prefix.
+- *An add-on is bound to its core.* The core records its slug (`<distro>-<YYYYMMDD>[-<build>]`
+  or `<distro>-<commit>`, as in the archive name) and a hash of its file list in
+  `share/ros2_macos_runtime/core.info`; the add-on records both in
+  `share/ros2_macos_addons/<name>.core`. `ros2-macos-addon check` compares them, and sourcing
+  the core's `setup.bash` prints a warning for an add-on built for another core. Use the add-on
+  of the release you have the core of.
+- *Built the way a user would.* `ci/addon-*.sh` unpack the core archive into a path with a
+  space, build the add-on's workspace as a colcon overlay on it (`addons/build.sh`), package it
+  (`tools/package_addon.py`), and smoke-test from both archives unpacked into one directory
+  with a space in it, in a fresh venv (`tools/smoke_test.sh --addon nav2` runs the core's
+  checks, then `addons/nav2/smoke.sh`, in the same sandbox).
+
+**Making an add-on** (MoveIt next): `addons/<name>/` holds `addon.repos` (sources; entries marked
+`# release-bot: follow-apt` follow Ubuntu's apt through the release bot), `deps.txt` and
+`deps/<lib>/build.sh` (third-party libraries, built against the unpacked core by
+`addons/build_deps.sh`), `patches/`, `ignore.txt` (packages not built), `colcon.meta`,
+`requirements.txt` and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml`.
+Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.py` and `ci/addon-*.sh`.
+
+### The Nav2 add-on
+
+NAV2_DETAILS
+
 ## Patches
 
 | Patch | Why |
@@ -179,6 +238,7 @@ prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
 | `theora_image_transport_find_libraries` | `pkg_check_modules`, which needs a `pkg-config` binary (macOS has none) and whose `-I`/`-L` flags upstream never passed on: found with `find_path`/`find_library`, include directories added |
 | `diagnostic_aggregator_relocatable_example` | `example.launch.py` had the install prefix of the build written into it; it now asks the ament index |
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
+| `addons/nav2/patches/…` | the Nav2 add-on's, in "The Nav2 add-on" above |
 
 After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`.
 

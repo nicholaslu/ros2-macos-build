@@ -1,0 +1,8 @@
+# Packages of the repositories in addon.repos that are not built.
+# Needs the Gazebo add-on (nav2_system_tests also needs nav2_minimal_tb3_sim):
+ros-planning/navigation2/nav2_system_tests
+# geodesy needs pyproj and nothing in this add-on uses it; geographic_info is its metapackage:
+ros-geographic-info/geographic_info/geodesy
+ros-geographic-info/geographic_info/geographic_info
+# bond_core's own tests:
+ros/bond_core/test_bond

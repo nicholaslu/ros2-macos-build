@@ -1,0 +1,27 @@
+diff --git a/src/ros-planning/navigation2/nav2_util/src/node_utils.cpp b/src/ros-planning/navigation2/nav2_util/src/node_utils.cpp
+index 993eaf5..99d3fa5 100644
+--- a/src/ros-planning/navigation2/nav2_util/src/node_utils.cpp
++++ b/src/ros-planning/navigation2/nav2_util/src/node_utils.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "nav2_util/node_utils.hpp"
+ #include <chrono>
++#include <pthread.h>
+ #include <string>
+ #include <algorithm>
+ #include <cctype>
+@@ -94,7 +95,14 @@ void setSoftRealTimePriority()
+ {
+   sched_param sch;
+   sch.sched_priority = 49;
++#ifdef __APPLE__
++  // No sched_setscheduler on Apple platforms; the calling thread's policy is
++  // set through pthreads instead, which is what the Linux call amounts to for
++  // a single-threaded caller.
++  if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sch) != 0) {
++#else
+   if (sched_setscheduler(0, SCHED_FIFO, &sch) == -1) {
++#endif
+     std::string errmsg(
+       "Cannot set as real-time thread. Users must set: <username> hard rtprio 99 and "
+       "<username> soft rtprio 99 in /etc/security/limits.conf to enable "

@@ -1,0 +1,16 @@
+diff --git a/src/SteveMacenski/slam_toolbox/CMakeLists.txt b/src/SteveMacenski/slam_toolbox/CMakeLists.txt
+index 3880aa7..f4afc69 100644
+--- a/src/SteveMacenski/slam_toolbox/CMakeLists.txt
++++ b/src/SteveMacenski/slam_toolbox/CMakeLists.txt
+@@ -81,11 +81,9 @@ set(libraries
+     map_and_localization_slam_toolbox
+ )
+ 
+-find_package(PkgConfig REQUIRED)
+ find_package(Eigen3 REQUIRED)
+ find_package(CHOLMOD REQUIRED)
+ find_package(CSparse REQUIRED)
+-find_package(G2O REQUIRED)
+ find_package(LAPACK REQUIRED)
+ find_package(Ceres REQUIRED COMPONENTS SuiteSparse)
+ 
