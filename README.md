@@ -41,6 +41,7 @@ Ubuntu 24.04 where possible:
 | Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
 | PySide2 | 5.15.16 | see below |
 | Icon themes | Yaru 24.04.2, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
+| Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-1.0, `opt/graphviz/share/graphviz/COPYING` |
 
 CMake's `Platform/Darwin.cmake` adds `/opt/homebrew` to the system search path on
 arm64, so a missing optional dependency silently resolves to a Homebrew formula.
@@ -135,11 +136,12 @@ the venv's Python), the build tree and other ROS installs unreadable.
 |---|---|
 | Build | dependencies from source (Qt ≈ 5 min); then 371 packages, 0 failures (MacBook Air M3, macOS 27.3, Xcode 27.1) |
 | `check_relocatable.py` | 764 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 15/15 on the build machine; 15/15 on a second Mac from the `.tar.zst` (macOS 27.2.1, no Qt/OpenCV installed) |
+| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 17/17 on the build machine; 15/15 on a second Mac from the `.tar.zst` before the rqt load check was added (macOS 27.2.1, no Qt/OpenCV installed) |
 | Size | prefix 572 MB, `.tar.zst` 81 MB |
 
 Checked: rclpy, `ros2` CLI, C++↔C++ and C++↔Python pub/sub, rosbag2 record/info,
-tf2, rqt plugin discovery (Python and C++ plugins), PyKDL, cv_bridge (Python),
+tf2, rqt plugin discovery, loading and running rqt plugins (the C++ image_view; topic, bag,
+plot, graph, console) with no error in their logs, PyKDL, cv_bridge (Python),
 RViz rendering; and a workspace built on the prefix (`tools/overlay`: custom
 messages, C++ and Python nodes, cv_bridge/OpenCV in C++, an RViz plugin).
 
@@ -155,6 +157,8 @@ prefix as a default for POSIX sh and PowerShell (bash/zsh locate themselves).
 | `rviz_vendor_libraries_macos` | OGRE: build FreeType too (as on Windows, with the SDK's zlib), host architecture only, no Homebrew libraries; SDK detection fixed for Xcode 27 (`execute_process` passed `\| head -n 1` to `xcodebuild` as arguments). assimp: SDK zlib (the bundled one breaks on current SDKs), no `-Werror` |
 | `fastdds_macos` | shared-memory transport (POSIX semaphores; macOS has no unnamed ones); thread-affinity errors decoded as Mach errors |
 | `python_qt_binding_pyside2`, `qt_gui_cpp_macos_cpp_plugins`, `rqt_macos_exit_fixes`, `rqt_plot_pyside2_toolbar_icons` | rqt on PySide2 (PyQt5's SIP 4 bindings cannot be built on macOS); Shiboken given a framework search path for framework-built Qt |
+| `rqt_topic_pyside2_sort` | under PySide2 `super().__lt__` in a `QTreeWidgetItem` subclass calls the Python override again: every refresh printed `RecursionError`. Compares the display text, as Qt's default does |
+| `rqt_bag_plugins_optional_cairo` | a module-level `import cairo`, for a function nothing calls (still Python 2 code), kept the image timeline plugin from loading without pycairo |
 | `cv_bridge_macos` | Python API without Boost.Python; no Boost or build-machine OpenCV paths in the exported CMake |
 | `pybind11_modules_no_libpython` | see above |
 | `python_orocos_kdl_vendor_relative_hook` | see above |

@@ -16,6 +16,8 @@ SITE="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 DEPS=(tinyxml2 eigen bullet openssl opencv qt5 icons)
 dep_args=()
 for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
+# Graphviz: the dot program rqt_graph runs, put on PATH (deps/graphviz).
+dep_args+=(--path-dep "graphviz=$ROOT/.deps/graphviz")
 
 "$PY" "$ROOT/tools/package.py" "$ROOT/ws/install" "$OUT" \
   --python-site "$SITE" --build-python "$PY" \

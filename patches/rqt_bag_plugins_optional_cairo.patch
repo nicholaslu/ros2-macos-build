@@ -1,0 +1,28 @@
+diff --git a/src/ros-visualization/rqt_bag/rqt_bag_plugins/src/rqt_bag_plugins/image_helper.py b/src/ros-visualization/rqt_bag/rqt_bag_plugins/src/rqt_bag_plugins/image_helper.py
+index 2b3e0d9..d37a376 100755
+--- a/src/ros-visualization/rqt_bag/rqt_bag_plugins/src/rqt_bag_plugins/image_helper.py
++++ b/src/ros-visualization/rqt_bag/rqt_bag_plugins/src/rqt_bag_plugins/image_helper.py
+@@ -38,10 +38,6 @@ import sys
+ from PIL import Image
+ from PIL import ImageOps
+ from PIL import UnidentifiedImageError
+-try:
+-    import cairo
+-except ImportError:
+-    import cairocffi as cairo
+ 
+ 
+ def imgmsg_to_pil(img_msg, msg_type_name, rgba=True):
+@@ -123,6 +119,12 @@ def pil_bgr2rgb(pil_img):
+ 
+ 
+ def pil_to_cairo(pil_img):
++    # Imported here, not at module level: nothing in rqt_bag calls this function, and a
++    # module-level import made the whole image plugin fail to load without pycairo.
++    try:
++        import cairo
++    except ImportError:
++        import cairocffi as cairo
+     w, h = pil_img.size
+     data = array.array('c')
+     data.fromstring(pil_img.tostring())

@@ -24,6 +24,8 @@ PATCHES = {
     "qt_gui_cpp_macos_cpp_plugins": [("ros-visualization/qt_gui_core", [])],
     "rqt_macos_exit_fixes": [("ros-visualization/rqt", [])],
     "rqt_plot_pyside2_toolbar_icons": [("ros-visualization/rqt_plot", [])],
+    "rqt_topic_pyside2_sort": [("ros-visualization/rqt_topic", [])],
+    "rqt_bag_plugins_optional_cairo": [("ros-visualization/rqt_bag", [])],
     "tf2_ros_buffer_cancel_timer": [("ros2/geometry2", [])],
     "cv_bridge_macos": [("ros-perception/vision_opencv", [])],
 }

@@ -109,13 +109,15 @@ class Packager:
             for path in macho.walk_machos(target):
                 self.origin[path] = src + path[len(target):]
 
-    def add_dep(self, name, prefix):
+    def add_dep(self, name, prefix, on_path=False):
         """Ship a third-party prefix (deps/<name>/build.sh) whole as opt/<name>.
 
         Like an apt -dev package it brings headers and CMake/pkg-config files, so
         overlays can build against it. A pseudo-package in colcon's index puts it
         on CMAKE_PREFIX_PATH, PKG_CONFIG_PATH and DYLD_LIBRARY_PATH when the
-        prefix's setup script is sourced, as ament's vendor packages do.
+        prefix's setup script is sourced, as ament's vendor packages do. With on_path
+        its bin/ goes on PATH too (programs other packages run, like Graphviz's dot);
+        not by default, so e.g. OpenSSL's and Qt's tools do not shadow the user's.
         """
         prefix = os.path.realpath(prefix)
         target = os.path.join(self.out, "opt", name)
@@ -132,6 +134,8 @@ class Packager:
         if os.path.isdir(os.path.join(target, "lib")):
             # Overlays' installed binaries carry no rpath to opt/<name>/lib.
             lines.append(f"prepend-non-duplicate;DYLD_LIBRARY_PATH;opt/{name}/lib")
+        if on_path:
+            lines.append(f"prepend-non-duplicate;PATH;opt/{name}/bin")
         pkg = f"{name}_macos_dep"
         os.makedirs(os.path.join(self.out, "share", pkg), exist_ok=True)
         with open(os.path.join(self.out, "share", pkg, "package.dsv"), "w") as f:
@@ -443,6 +447,8 @@ def main():
     ap.add_argument("--build-python", help="interpreter the workspace was built with")
     ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX",
                     help="third-party prefix to ship as opt/NAME (repeatable)")
+    ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX",
+                    help="like --dep, and opt/NAME/bin goes on PATH (repeatable)")
     a = ap.parse_args()
     p = Packager(a.install, a.out, a.python_site)
     p.stage()
@@ -450,6 +456,9 @@ def main():
     for spec in a.dep:
         name, _, prefix = spec.partition("=")
         p.add_dep(name, prefix)
+    for spec in a.path_dep:
+        name, _, prefix = spec.partition("=")
+        p.add_dep(name, prefix, on_path=True)
     if a.qt_prefix:
         p.add_qt_plugins(a.qt_prefix)
     p.relocate()
