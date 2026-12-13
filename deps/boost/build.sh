@@ -4,7 +4,7 @@
 # the core; OMPL, slam_toolbox and later MoveIt (add-ons) link the libraries.
 #
 # Compiled libraries, shared, unversioned names (b2's --layout=system): atomic, chrono,
-# date_time, filesystem, program_options, regex, serialization, system, thread. Not
+# date_time, filesystem, program_options, regex, serialization (with wserialization), system, thread. Not
 # built: python (nothing links Boost.Python here), mpi, graph_parallel, iostreams
 # (needs zlib/bzip2 builds), locale, log, test, stacktrace, fiber, context, coroutine,
 # contract, json, nowide, wave, timer, cobalt. Add a name to LIBS when a package
