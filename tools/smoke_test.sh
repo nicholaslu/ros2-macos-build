@@ -101,6 +101,27 @@ kill $tp 2>/dev/null; wait $tp 2>/dev/null
 
 check "tf2 static transform" bash -c "perl -e 'alarm 4; exec @ARGV' ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
 check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl -e 'alarm 60; exec @ARGV' rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
+# Listing a plugin does not load it. Load the C++ one and Python ones that have broken on
+# PySide2 before, give each a few seconds to run its first refresh (rqt_topic's sort only
+# failed then), and fail on any traceback or plugin load error in the log.
+rqt_load() {
+  local p log pid bad=0
+  for p in rqt_image_view/ImageView rqt_topic.topic.Topic rqt_bag.bag.Bag rqt_plot.plot.Plot \
+           rqt_graph.ros_graph.RosGraph rqt_console.console.Console; do
+    log="rqt_load_${p//[\/.]/_}.log"
+    QT_QPA_PLATFORM=offscreen rqt --standalone "$p" > "$log" 2>&1 & pid=$!
+    for _ in $(seq 120); do grep -q '_load_plugin(.*) successful' "$log" && break; sleep 0.5; done
+    sleep 3
+    # rclpy handles SIGTERM and SIGINT by shutting down its context only; the Qt event loop
+    # keeps running, so rqt would not exit. The log is complete by now.
+    kill -KILL $pid 2>/dev/null; wait $pid 2>/dev/null
+    if ! grep -q '_load_plugin(.*) successful' "$log" || grep -q -E 'Traceback|Error|failed to load|could not load' "$log"; then
+      echo "== $p"; grep -E -A4 'Traceback|Error|failed to load|could not load' "$log" | head -20; bad=1
+    fi
+  done
+  return $bad
+}
+check "rqt plugins load and run (C++ image_view, topic, bag, plot, graph, console)" rqt_load
 # The theme setup is qt_gui's own (Main._set_theme_if_necessary, which finds the themes
 # in <prefix>/opt/icons), not a copy of it; HOME is $WORK here, so nothing else can
 # provide the icons. Without the fallback the zoom-original and object-rotate-* names

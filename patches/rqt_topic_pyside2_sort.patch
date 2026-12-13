@@ -1,0 +1,34 @@
+diff --git a/src/ros-visualization/rqt_topic/src/rqt_topic/topic_widget.py b/src/ros-visualization/rqt_topic/src/rqt_topic/topic_widget.py
+index 5317718..45b01f4 100644
+--- a/src/ros-visualization/rqt_topic/src/rqt_topic/topic_widget.py
++++ b/src/ros-visualization/rqt_topic/src/rqt_topic/topic_widget.py
+@@ -436,6 +436,14 @@ class TopicWidget(QWidget):
+                 self._logger.warn('rqt_topic: Failed to restore header state.')
+ 
+ 
++def _default_lt(item, other_item, column):
++    # Qt's own QTreeWidgetItem::operator< compares the display text. Calling it through
++    # super().__lt__ does not work with PySide2: the binding dispatches the C++ operator<
++    # back to this Python override, so it recurses until RecursionError, which is printed
++    # once per comparison. Compare the text here instead.
++    return item.text(column) < other_item.text(column)
++
++
+ class TreeWidgetItem(QTreeWidgetItem):
+ 
+     def __init__(self, check_state_changed_callback, topic_name, parent=None):
+@@ -455,7 +463,7 @@ class TreeWidgetItem(QTreeWidgetItem):
+         column = self.treeWidget().sortColumn()
+         if column == TopicWidget._column_names.index('bandwidth'):
+             return self.data(column, Qt.UserRole) < other_item.data(column, Qt.UserRole)
+-        return super(TreeWidgetItem, self).__lt__(other_item)
++        return _default_lt(self, other_item, column)
+ 
+ 
+ class TreeWidgetItem2(QTreeWidgetItem):
+@@ -473,4 +481,4 @@ class TreeWidgetItem2(QTreeWidgetItem):
+                 return lhs < rhs
+             except TypeError:
+                 pass
+-        return super(TreeWidgetItem2, self).__lt__(other_item)
++        return _default_lt(self, other_item, column)
