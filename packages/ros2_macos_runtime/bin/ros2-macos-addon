@@ -55,18 +55,21 @@ case "${1:-}" in
   remove)
     name="${2:-}"
     [ -n "$name" ] && [ -f "$DIR/$name.files" ] || { echo "no add-on '${name}' installed (see: ros2-macos-addon list)" >&2; exit 1; }
+    manifest="$(mktemp)"; cp "$DIR/$name.files" "$manifest"   # the manifest lists itself
     count=0
     while IFS= read -r line; do
       case "$line" in /*|*..*|"") echo "refusing manifest entry '$line'" >&2; exit 1 ;; esac
       rm -f "$PREFIX/$line" && count=$((count + 1))
-    done < "$DIR/$name.files"
+    done < "$manifest"
     # Directories the add-on created and nothing else uses (Python's __pycache__ appears at run time).
-    sed 's|/[^/]*$||' "$DIR/$name.files" | sort -u | awk '{ print length($0), $0 }' | sort -rn | cut -d' ' -f2- |
+    sed 's|/[^/]*$||' "$manifest" | awk '{ n = split($0, p, "/"); d = ""; for (i = 1; i <= n; i++) { d = d (i > 1 ? "/" : "") p[i]; print d } }' |
+    sort -u | awk '{ print length($0), $0 }' | sort -rn | cut -d' ' -f2- |
     while IFS= read -r d; do
       [ -d "$PREFIX/$d" ] || continue
-      if [ -d "$PREFIX/$d/__pycache__" ] && [ "$(ls -A "$PREFIX/$d" | wc -l)" -eq 1 ]; then rm -rf "${PREFIX:?}/$d/__pycache__"; fi
+      if [ -d "$PREFIX/$d/__pycache__" ] && [ "$(find "$PREFIX/$d" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]; then rm -rf "${PREFIX:?}/$d/__pycache__"; fi
       rmdir "$PREFIX/$d" 2>/dev/null
     done
+    rm -f "$manifest"
     echo "removed add-on $name: $count files"
     ;;
   *)
