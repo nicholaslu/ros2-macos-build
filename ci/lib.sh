@@ -25,7 +25,7 @@ python_minor() {
 
 # Third-party prefixes of deps/build_all.sh, in build order. pyside2 builds against qt5.
 # shellcheck disable=SC2034  # used by the scripts that source this file
-DEPS=(tinyxml2 eigen bullet openssl opencv icons graphviz qt5 pyside2)
+DEPS=(tinyxml2 eigen bullet openssl opencv boost sdl2 ogg theora icons graphviz qt5 pyside2)
 
 # Print a log-folding header on GitHub Actions, a plain one elsewhere.
 group() { if [[ -n "${GITHUB_ACTIONS:-}" ]]; then echo "::group::$*"; else echo "=== $*"; fi; }

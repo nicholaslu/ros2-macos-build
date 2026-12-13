@@ -1,0 +1,48 @@
+diff --git a/src/ros-perception/image_transport_plugins/theora_image_transport/CMakeLists.txt b/src/ros-perception/image_transport_plugins/theora_image_transport/CMakeLists.txt
+index 654b83f..fa08498 100644
+--- a/src/ros-perception/image_transport_plugins/theora_image_transport/CMakeLists.txt
++++ b/src/ros-perception/image_transport_plugins/theora_image_transport/CMakeLists.txt
+@@ -22,11 +22,21 @@ find_package(sensor_msgs REQUIRED)
+ find_package(std_msgs REQUIRED)
+ 
+ find_package(OpenCV REQUIRED imgproc)
+-find_package(PkgConfig)
+-pkg_check_modules(PC_OGG REQUIRED ogg)
+-pkg_check_modules(PC_THEORA REQUIRED theora)
+-pkg_check_modules(PC_THEORAENC REQUIRED theoraenc)
+-pkg_check_modules(PC_THEORADEC REQUIRED theoradec)
++# Found directly instead of through pkg-config: macOS has no pkg-config, and the .pc
++# files' -I and -L flags were never passed on below (only *_CFLAGS_OTHER and the library
++# names were), which works only where headers and libraries are in default paths.
++find_path(OGG_INCLUDE_DIR ogg/ogg.h REQUIRED)
++find_path(THEORA_INCLUDE_DIR theora/theoradec.h REQUIRED)
++find_library(OGG_LIBRARY ogg REQUIRED)
++find_library(THEORA_LIBRARY theora REQUIRED)
++find_library(THEORAENC_LIBRARY theoraenc REQUIRED)
++find_library(THEORADEC_LIBRARY theoradec REQUIRED)
++set(PC_OGG_LIBRARIES ${OGG_LIBRARY})
++set(PC_OGG_LIBRARY ${OGG_LIBRARY})
++set(PC_THEORA_LIBRARIES ${THEORA_LIBRARY})
++set(PC_THEORA_LIBRARY ${THEORA_LIBRARY})
++set(PC_THEORAENC_LIBRARIES ${THEORAENC_LIBRARY})
++set(PC_THEORADEC_LIBRARIES ${THEORADEC_LIBRARY})
+ 
+ rosidl_generate_interfaces(${PROJECT_NAME}
+   "msg/Packet.msg"
+@@ -53,6 +63,8 @@ target_compile_definitions(${LIBRARY_NAME} PRIVATE
+   ${PC_THEORADEC_CFLAGS_OTHER}
+ )
+ target_include_directories(${LIBRARY_NAME} PRIVATE
++  ${OGG_INCLUDE_DIR}
++  ${THEORA_INCLUDE_DIR}
+   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+   "$<INSTALL_INTERFACE:include/${PROJECT_NAME}>"
+ )
+@@ -71,6 +83,7 @@ target_link_libraries(${LIBRARY_NAME}
+ )
+ 
+ add_executable(ogg_saver src/ogg_saver.cpp)
++target_include_directories(ogg_saver PRIVATE ${OGG_INCLUDE_DIR} ${THEORA_INCLUDE_DIR})
+ target_compile_definitions(ogg_saver PRIVATE
+   ${PC_OGG_CFLAGS_OTHER}
+   ${PC_THEORA_CFLAGS_OTHER}

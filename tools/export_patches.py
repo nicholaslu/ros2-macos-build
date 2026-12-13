@@ -27,6 +27,9 @@ PATCHES = {
     "rqt_topic_pyside2_sort": [("ros-visualization/rqt_topic", [])],
     "rqt_bag_plugins_optional_cairo": [("ros-visualization/rqt_bag", [])],
     "tf2_ros_buffer_cancel_timer": [("ros2/geometry2", [])],
+    "image_proc_aruco_objdetect": [("ros-perception/image_pipeline", ["image_proc"])],
+    "theora_image_transport_find_libraries": [("ros-perception/image_transport_plugins", ["theora_image_transport"])],
+    "diagnostic_aggregator_relocatable_example": [("ros/diagnostics", ["diagnostic_aggregator"])],
     "cv_bridge_macos": [("ros-perception/vision_opencv", [])],
 }
 

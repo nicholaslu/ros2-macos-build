@@ -18,7 +18,7 @@ PYSIDE2_PREFIX="${PYSIDE2_PREFIX:-$ROOT/.deps/pyside2}"   # deps/pyside2/build.s
 # Third-party C/C++ libraries built from source by deps/<name>/build.sh and
 # shipped in the package as opt/<name> (see package.sh). Keep in sync there.
 # (icons, rqt's icon themes, is data only: package.sh ships it, nothing builds against it.)
-DEPS=(tinyxml2 eigen bullet openssl opencv qt5)
+DEPS=(tinyxml2 eigen bullet openssl opencv boost sdl2 ogg theora qt5)
 
 dep_prefixes=""
 for d in "${DEPS[@]}"; do

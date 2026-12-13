@@ -443,3 +443,68 @@ repositories:
     type: git
     url: https://github.com/ros-visualization/rqt_image_view.git
     version: 1.3.0
+  # release-bot: follow-apt
+  ros/angles:
+    type: git
+    url: https://github.com/ros/angles.git
+    version: 1.16.1
+  # release-bot: follow-apt
+  ros2/teleop_twist_keyboard:
+    type: git
+    url: https://github.com/ros2/teleop_twist_keyboard.git
+    version: 2.4.1
+  # release-bot: follow-apt
+  ros-perception/depthimage_to_laserscan:
+    type: git
+    url: https://github.com/ros-perception/depthimage_to_laserscan.git
+    version: 2.5.1
+  # release-bot: follow-apt
+  ros/xacro:
+    type: git
+    url: https://github.com/ros/xacro.git
+    version: 2.1.1
+  # release-bot: follow-apt
+  ros-perception/vision_msgs:
+    type: git
+    url: https://github.com/ros-perception/vision_msgs.git
+    version: 4.1.1
+  # release-bot: follow-apt
+  ros/diagnostics:
+    type: git
+    url: https://github.com/ros/diagnostics.git
+    version: 4.2.7
+  # release-bot: follow-apt
+  ros/filters:
+    type: git
+    url: https://github.com/ros/filters.git
+    version: 2.2.2
+  # release-bot: follow-apt
+  ros-perception/image_pipeline:
+    type: git
+    url: https://github.com/ros-perception/image_pipeline.git
+    version: 5.0.13
+  # release-bot: follow-apt
+  ros-perception/image_transport_plugins:
+    type: git
+    url: https://github.com/ros-perception/image_transport_plugins.git
+    version: 4.0.7
+  # release-bot: follow-apt
+  ros-visualization/rqt_common_plugins:
+    type: git
+    url: https://github.com/ros-visualization/rqt_common_plugins.git
+    version: 1.2.0
+  # release-bot: follow-apt
+  ros-drivers/joystick_drivers:
+    type: git
+    url: https://github.com/ros-drivers/joystick_drivers.git
+    version: 3.3.0
+  # release-bot: follow-apt
+  ros2/teleop_twist_joy:
+    type: git
+    url: https://github.com/ros2/teleop_twist_joy.git
+    version: 2.6.5
+  # release-bot: follow-apt
+  ros-perception/laser_filters:
+    type: git
+    url: https://github.com/ros-perception/laser_filters.git
+    version: 2.0.10
