@@ -24,8 +24,9 @@ bot skips distros without a branch.
 A [scheduled workflow](.github/workflows/ros-release-bot.yml) checks `ros2/ros2`
 daily. When a distro has a published release newer than its pin, the bot updates
 that branch's repos file on a `bot/<tag>` branch (repositories missing from
-`ros2.repos`, such as `vision_opencv` and `rqt_image_view`, follow the distro's apt
-repository), builds it on a macOS runner, and opens a pull request into the distro
+`ros2.repos` and marked `# release-bot: follow-apt` in the branch's repos file, such as
+`vision_opencv`, `rqt_image_view`, `xacro`, `image_pipeline`, `image_transport_plugins`,
+`joystick_drivers` and the other desktop packages, follow the distro's apt repository), builds it on a macOS runner, and opens a pull request into the distro
 branch: ready for review if it built, a draft asking for patch fixes if it did not.
 Merging and tagging stay manual. Each release is proposed once; close the pull
 request to skip it. It can also be started from the Actions tab, with a dry-run
