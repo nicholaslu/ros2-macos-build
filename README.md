@@ -293,7 +293,7 @@ Licences. Every `opt/<name>` of the add-on carries its texts in `opt/<name>/shar
 `opt/boost/share/licenses/boost/`); `tools/package_addon.py` fails on one without, and the smoke test checks it:
 Boost BSL-1.0; {fmt} MIT; tl::expected CC0-1.0; libpng (libpng licence v2); GraphicsMagick (its `Copyright.txt`: MIT-like); libzmq MPL-2.0 and cppzmq MIT; xtl, xsimd, xtensor BSD-3-Clause;
 nanoflann BSD-2/3-style; nlohmann/json MIT; GeographicLib MIT; oneTBB Apache-2.0; Ceres BSD-3-Clause; OMPL BSD-3-Clause. No GPL code: no SuiteSparse (the smoke test
-checks that no library of the add-on is, or links, CHOLMOD, SPQR, CXSparse or UMFPACK). The 82 ROS packages are Apache-2.0 (49), BSD-3-Clause/BSD (26), MIT (5), BSL-1.0 (`tcb_span`), CC0-1.0 (`tl_expected`), MPL-1.1 (`smclib`), and LGPL (`slam_toolbox`, `nav2_amcl`).
+checks that no library of the add-on is, or links, CHOLMOD, SPQR, CXSparse or UMFPACK). The ROS packages (their `package.xml` `<license>` tags) are Apache-2.0 (49), BSD-3-Clause/BSD (26), MIT (5), BSL-1.0 (`tcb_span`), CC0-1.0 (`tl_expected`), MPL-1.1 (`smclib`), and LGPL (`slam_toolbox`, `nav2_amcl`).
 
 `addons/build.sh` links the overlay with **`-Wl,-dead_strip_dylibs`**, Apple's `--as-needed` (Ubuntu's gcc passes `--as-needed`; Apple's linker keeps every
 library it is given): Nav2 packages link all libraries `nav2_costmap_2d` exports, including `layers`, which is a *plugin* library. Kept as a dependency it is loaded at start-up, its
