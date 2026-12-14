@@ -220,7 +220,7 @@ Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.p
 `addons/nav2/addon.repos` pins what Ubuntu's apt has for jazzy (the release bot follows it): navigation2
 1.3.14 (every package but `nav2_system_tests`), BehaviorTree.CPP 4.11.0, bond_core 4.2.0 (bond, bondcpp,
 bondpy, smclib), robot_localization 3.8.4, slam_toolbox 2.8.5 (with karto_sdk), geographic_msgs 1.0.6,
-backward_ros 1.0.8, tf_transformations 1.1.1: 55 packages, 6829 files, archive 18.8 MB (`ros2-macos-addon list`
+backward_ros 1.0.8, tf_transformations 1.1.1: 55 packages, 6747 files, archive 17.9 MB (`ros2-macos-addon list`
 shows `Nav2 1.3.14`). It needs the Python package `transforms3d` (`addons/nav2/requirements.txt`,
 installed into the venv next to `requirements-runtime.txt`).
 
@@ -248,7 +248,7 @@ Ubuntu 24.04's versions unless noted. Build times: 10 cores, against the unpacke
 | nlohmann/json | 3.11.3 | 1.0 MB | 1 s | `nav2_route`, `nav2_smac_planner` |
 | GeographicLib | 2.3 | 2.5 MB | 5 s | `robot_localization` |
 | oneTBB | 2021.11.0 | 2.2 MB | 4 s | karto_sdk / `slam_toolbox`; not on the task's list |
-| Ceres Solver | 2.2.0 | 4.7 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; sparse algebra from Apple's Accelerate (`ACCELERATE_SPARSE`) and Eigen (`EIGEN_SPARSE`), LAPACK from Accelerate, miniglog instead of glog+gflags. **No SuiteSparse**: its CHOLMOD supernodal code is GPL and nothing GPL is shipped |
+| Ceres Solver | 2.2.0 | 9.1 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; sparse algebra from Apple's Accelerate (`ACCELERATE_SPARSE`) and Eigen (`EIGEN_SPARSE`), LAPACK from Accelerate, miniglog instead of glog+gflags. **No SuiteSparse**: its CHOLMOD supernodal code is GPL and nothing GPL is shipped |
 | OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2); MoveIt reuses it |
 
 Boost (1.83.0) and Eigen are the core's (`opt/boost`, `opt/eigen`): OMPL, `slam_toolbox` and `robot_localization` link
@@ -284,11 +284,11 @@ own vendored cppzmq, JSON and tinyxml2 are used; the ZeroMQ prefix serves libzmq
 finding them through CMake, expecting `/usr/include` (a workspace that includes `nav2_route`'s headers needs the same).
 
 Results (2026-12-14, a fresh clone, 10 cores, M3 MacBook Air; the core is `jazzy-<commit>`): core `.tar.zst` 91 MB (it grew by the
-real Boost, 180 MB unpacked), add-on `.tar.zst` 18.8 MB (6823 files, 55 ROS packages + 11 `*_macos_dep`
-pseudo-packages); unpacking the core takes 5 s; the add-on's libraries 152 s, its colcon overlay 383 s (clean),
-packaging 47 s; `check_relocatable` on core + add-on: 1168 Mach-O files, 0 problems, 0 run-time files with build paths,
-and the packaging step verified that all 60422 core files are unchanged. Smoke test from both archives unpacked
-into a path with a space, fresh venv: 26/26 core checks + 28 Nav2 checks (54/54; 56/56 with `--gui`).
+real Boost, 180 MB unpacked), add-on `.tar.zst` 17.9 MB (6747 files, 55 ROS packages + 10 `*_macos_dep`
+pseudo-packages); unpacking the core takes 4 s; the add-on's libraries 159 s, its colcon overlay 540 s (clean),
+packaging 48 s; `check_relocatable` on core + add-on: 1160 Mach-O files, 0 problems, 0 run-time files with build paths,
+and the packaging step verified that all 60413 core files are unchanged. Smoke test from both archives unpacked
+into a path with a space, fresh venv: 26 core checks + 31 Nav2 checks (57; 59 with `--gui`), all green.
 
 The smoke checks (`addons/nav2/smoke.sh`) run, in the core's sandbox and without `DYLD_*`: `ros2-macos-addon`;
 `nav2_map_server` publishing `/map` from a PGM and from a PNG; `nav2_bringup`'s own `navigation_launch.py` with its
