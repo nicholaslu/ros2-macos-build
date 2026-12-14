@@ -9,3 +9,5 @@ tgz="$(fetch https://github.com/yaml/libyaml/archive/refs/tags/0.2.5.tar.gz \
 unpack "$tgz" "$DEPS/src/libyaml"
 cmake_install "$DEPS/src/libyaml" "$DEPS/libyaml" \
   -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+install_licenses "$DEPS/libyaml" libyaml "$DEPS/src/libyaml/License"
+license_info "$DEPS/libyaml" libyaml 0.2.5 MIT

@@ -52,6 +52,9 @@ for so in "$DEPS"/orocos_kdl/lib/python*/site-packages/PyKDL*.so; do
   codesign --force --sign - "$so" 2> /dev/null
 done
 make_relocatable "$DEPS/orocos_kdl"
+# KDL's COPYING is the LGPL-2.1 text, its headers say "version 2.1 or (at your option) any later version".
+install_licenses "$DEPS/orocos_kdl" orocos_kdl "$SRC/orocos_kdl/COPYING"
+license_info "$DEPS/orocos_kdl" orocos_kdl "1.5.1 (${COMMIT:0:7})" "LGPL-2.1-or-later (COPYING; PyKDL: see the files)"
 "$VENV/bin/python" -c "
 import sys, glob
 sys.path.insert(0, glob.glob('$DEPS/orocos_kdl/lib/python*/site-packages')[0])

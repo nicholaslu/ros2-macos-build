@@ -11,3 +11,5 @@ unpack "$tgz" "$DEPS/src/googletest"
 cmake_install "$DEPS/src/googletest" "$DEPS/googletest" \
   -DBUILD_GMOCK=ON -DINSTALL_GTEST=ON -DBUILD_SHARED_LIBS=OFF \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_CXX_STANDARD=17
+install_licenses "$DEPS/googletest" googletest "$DEPS/src/googletest/LICENSE"
+license_info "$DEPS/googletest" googletest 1.17.0 BSD-3-Clause

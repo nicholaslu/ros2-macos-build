@@ -23,3 +23,5 @@ install_name_tool -change "$prefix/lib/libcrypto.3.dylib" @rpath/libcrypto.3.dyl
   -add_rpath @loader_path "$prefix/lib/libssl.3.dylib"
 codesign -f -s - "$prefix"/lib/lib{crypto,ssl}.3.dylib
 make_relocatable "$prefix"
+install_licenses "$prefix" openssl "$src/LICENSE.txt" "$src/AUTHORS.md"   # Apache-2.0
+license_info "$prefix" openssl 3.0.22 Apache-2.0

@@ -20,7 +20,8 @@
 #
 # qt_gui (patches/qt_gui_cpp_macos_cpp_plugins.patch) finds opt/icons/share/icons
 # relative to the prefix. Each theme directory keeps its package's copyright file as
-# COPYRIGHT; the GPL/LGPL/GFDL texts those refer to ship in share/common-licenses.
+# COPYRIGHT; the GPL/LGPL/GFDL/CC texts those refer to ship in share/common-licenses; both are also
+# in share/licenses/icons (tools/package.py requires it).
 source "$(dirname "$0")/../common.sh"
 
 distro="$(sed -n 's/^# ros2-release:[[:space:]]*release-\([a-z]*\)-.*/\1/p' "$ROOT/ros2_macos.repos")"
@@ -187,6 +188,12 @@ rm -rf "$DEPS/src/yaru" "$DEPS/src/humanity" "$DEPS/src/adwaita"
 mkdir -p "$OUT/share/common-licenses"
 cp "$ROOT/deps/icons/common-licenses/"* "$OUT/share/common-licenses/"
 cp "$OUT/share/common-licenses/GPL-3" "$OUT/share/common-licenses/GPL"
+# And as share/licenses/icons/, where tools/package.py looks for every library's texts: the
+# themes' COPYRIGHT files (their packages' copyright files: who wrote what, under which licence) and the texts.
+install_licenses "$OUT" icons "$OUT"/share/icons/{Yaru,Humanity,rqtFallback}/COPYRIGHT \
+  "$OUT"/share/common-licenses/{GFDL-1.2,GPL-2,GPL-3,LGPL-2.1,LGPL-3,CC-BY-SA-4.0,CC-BY-SA-3.0,CC-BY-3.0}
+license_info "$OUT" icons "Yaru 24.04.2 / 22.04.5, Humanity 0.6.16, Adwaita 41" \
+  "mixed: CC-BY-SA, GPL-3.0-or-later, LGPL, GFDL, CC-BY per theme and file (the COPYRIGHT of each theme)"
 make_relocatable "$OUT"
 echo "icons: $(du -sh "$OUT" | cut -f1) in $OUT"
 du -sh "$OUT"/share/icons/*

@@ -52,8 +52,26 @@ packages for libraries that are system packages there, so those are built here):
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 6.10.2 | qtbase (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Network, Xml, PrintSupport, Concurrent, Test, Sql without drivers), qtsvg, QtUiTools; frameworks, relocatable. The qt-cmake wrappers and Qt's module-build helpers are not shipped |
 | PySide6 | 6.10.2 | see below |
-| Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-1.0, `opt/graphviz/share/graphviz/COPYING` |
-| Icon themes | Yaru 26.04.5.1ubuntu, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
+| Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-2.0, `opt/graphviz/share/licenses/graphviz/` |
+| Icon themes | Yaru 26.04.5.1ubuntu, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL/CC texts in `opt/icons/share/common-licenses` (also in `opt/icons/share/licenses/icons`) |
+
+### Licences of the third-party libraries
+
+The archive carries the licence texts of every library it ships from other projects, so a binary
+release satisfies their conditions (Qt and PySide6 are LGPL-3.0: the texts, and the fact that they are
+shared libraries one can replace, are part of that):
+
+- `THIRD_PARTY_LICENSES.md` at the top of the prefix lists them: library, version, licence identifier,
+  and the directory of its texts. `tools/package.py` writes it from what it ships.
+- Each `opt/<name>` has its texts in `opt/<name>/share/licenses/<name>/` (the licence files of the
+  project, plus those of the third-party code built into it: Qt's `src/3rdparty` libraries with their
+  `qt_attribution.json`, OpenCV's libpng, libjpeg-turbo, libtiff, libwebp, ...). PySide6 and shiboken6
+  (the Python packages in `site-packages`) have theirs in `share/licenses/pyside6/`.
+- `deps/<name>/build.sh` installs them (`install_licenses`, `deps/licenses.sh`) and records the version and licence in `share/licenses/<name>/INFO`.
+  `tools/package.py` **fails** if a shipped prefix has no texts or no `INFO`; the smoke test checks the result in the unpacked archive.
+- The ROS packages' own licences are in their `package.xml` (`share/<package>/package.xml`). The
+  `*_vendor` packages that build a library inside the workspace install it into `opt/<package>`;
+  `THIRD_PARTY_LICENSES.md` lists the licence files each of those has, and which has none.
 
 CMake's `Platform/Darwin.cmake` adds `/opt/homebrew` to the system search path on
 arm64, so a missing optional dependency silently resolves to a Homebrew formula.

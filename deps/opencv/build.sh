@@ -24,3 +24,15 @@ cmake_install "$DEPS/src/opencv" "$DEPS/opencv" \
   -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_1394=OFF -DWITH_GTK=OFF -DWITH_LAPACK=ON \
   -DOPENCV_GENERATE_PKGCONFIG=ON -DOPENCV_ENABLE_NONFREE=OFF \
   -DOPENCV_LIB_INSTALL_PATH=lib -DOPENCV_CONFIG_INSTALL_PATH=lib/cmake/opencv4
+# The install already puts the licences of the third-party code it built (libpng, libjpeg-turbo,
+# libtiff, libopenjp2, protobuf, ADE, ...) into share/licenses/opencv4; add OpenCV's own, those of
+# libwebp and quirc, which the install leaves out, and KleidiCV's: on arm64 OpenCV downloads KleidiCV
+# 26.03 (hal/kleidicv/kleidicv.cmake) while configuring and links it in statically, and its build
+# directory is gone by now, so the same tarball (same checksum as OpenCV's MD5 pin) is read again.
+kleidi="$(fetch https://gitlab.arm.com/kleidi/kleidicv/-/archive/26.03/kleidicv-26.03.tar.gz \
+  1bb4078fd215565f3906c33f76a00e7b843328965230d765afcd0d51141c434f)"
+unpack "$kleidi" "$DEPS/src/kleidicv"
+install_licenses "$DEPS/opencv" opencv4 "$DEPS/src/opencv/LICENSE" "$DEPS/src/opencv/COPYRIGHT" \
+  "$DEPS/src/opencv/3rdparty/libwebp/COPYING" "$DEPS/src/opencv/3rdparty/quirc/LICENSE" \
+  "kleidicv-LICENSE-Apache-2.0.txt=$DEPS/src/kleidicv/LICENSES/Apache-2.0.txt"
+license_info "$DEPS/opencv" opencv4 4.14.0 "Apache-2.0 (bundled libraries: share/licenses/opencv4)"

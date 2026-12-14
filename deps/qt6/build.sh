@@ -95,4 +95,23 @@ rm -rf "$PREFIX"/lib/cmake/Qt6BuildInternals
 cd "$ROOT"
 rm -rf "$BUILD"
 make_relocatable "$PREFIX"
+
+# Licence texts. Qt 6 keeps them in LICENSES/ (SPDX-named files, REUSE layout): all of qtbase's but the
+# commercial agreement (Qt is offered under LGPL-3.0, GPL-2.0 and GPL-3.0; the others are the licences of
+# the bundled third-party code and of individual files), which covers qtsvg and qttools too (their
+# LICENSES/ are subsets). Then the licence files and qt_attribution.json (project, version, licence and
+# copyright holder) of the bundled libraries in qtbase/src/3rdparty that this configuration compiles
+# (-qt-zlib/-qt-libpng/-qt-libjpeg/-qt-freetype/-qt-harfbuzz/-qt-pcre, no SQLite) on macOS.
+lic=()
+for f in "$SRC/qtbase/LICENSES"/*.txt; do
+  [[ $f == */LicenseRef-Qt-Commercial.txt ]] || lic+=("$f")
+done
+install_licenses "$PREFIX" qt6 "${lic[@]}"
+third=()
+for d in blake2 double-conversion easing emoji-segmenter forkfd freetype harfbuzz-ng icc libjpeg libpng libpsl \
+    md4 md4c md5 pcre2 rfc6234 sha1 sha3 siphash tinycbor zlib; do
+  third+=("$SRC/qtbase/src/3rdparty/$d")
+done
+install_licenses_in "$PREFIX" qt6 "${third[@]}"
+license_info "$PREFIX" qt6 "$VER" "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (Qt; bundled third-party code: its own licences, see LICENSES/ and qt_attribution.json)"
 "$PREFIX/bin/qtpaths6" --qt-version 2> /dev/null || ls "$PREFIX/bin"

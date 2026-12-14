@@ -109,6 +109,19 @@ INSTALL="$(ls -d "$SRC"/build/qfp-py*-release/install)"
 # CMake prefix for qt_gui_cpp (Shiboken6/PySide6/Shiboken6Tools config, headers, generator).
 rm -rf "$PREFIX" && mkdir -p "$PREFIX"
 cp -R "$INSTALL/bin" "$INSTALL/lib" "$INSTALL/share" "$INSTALL/PySide6" "$INSTALL/shiboken6" "$PREFIX/"
+
+# The licence texts of PySide6 and shiboken6 (libshiboken, the shiboken6 module): tools/package.py puts them
+# in the archive as share/licenses/pyside6/. LICENSES/ is upstream's (LGPL-3.0, GPL-2.0, GPL-3.0, the Qt
+# GPL exception; not the commercial agreement); COPYING and COPYING.libshiboken are the files of libpyside
+# and libshiboken, which are LGPL-2.1 texts.
+source "$ROOT/deps/licenses.sh"
+lic=()
+for f in "$SRC/LICENSES"/*.txt; do
+  [[ $f == */LicenseRef-Qt-Commercial.txt ]] || lic+=("$f")
+done
+install_licenses "$PREFIX" pyside6 "${lic[@]}" "pyside6-COPYING=$SRC/sources/pyside6/COPYING" \
+  "shiboken6-COPYING.libshiboken=$SRC/sources/shiboken6/COPYING.libshiboken"
+license_info "$PREFIX" pyside6 "$VERSION" "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (libpyside6, libshiboken6: COPYING, LGPL-2.1)"
 # The Python modules are installed into .venv below, not shipped in this prefix.
 rm -rf "$PREFIX"/lib/python*/site-packages/*
 # PySide6Config.cmake expects typesystems/ and glue/ (and the typesystems, doc/) next to lib/cmake (the layout of

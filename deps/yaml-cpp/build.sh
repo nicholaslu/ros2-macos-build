@@ -9,3 +9,5 @@ unpack "$tgz" "$DEPS/src/yaml-cpp"
 cmake_install "$DEPS/src/yaml-cpp" "$DEPS/yaml-cpp" \
   -DYAML_BUILD_SHARED_LIBS=ON -DYAML_CPP_BUILD_TESTS=OFF -DYAML_CPP_BUILD_TOOLS=OFF \
   -DYAML_CPP_BUILD_CONTRIB=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+install_licenses "$DEPS/yaml-cpp" yaml-cpp "$DEPS/src/yaml-cpp/LICENSE"
+license_info "$DEPS/yaml-cpp" yaml-cpp 0.8.0 MIT

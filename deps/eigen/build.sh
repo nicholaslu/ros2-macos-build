@@ -10,3 +10,7 @@ unpack "$tgz" "$DEPS/src/eigen"
 cmake_install "$DEPS/src/eigen" "$DEPS/eigen" \
   -DBUILD_TESTING=OFF -DEIGEN_BUILD_DOC=OFF -DEIGEN_BUILD_PKGCONFIG=ON \
   -DCMAKE_Fortran_COMPILER=NOTFOUND -DEIGEN_TEST_NOQT=ON
+# Mostly MPL-2.0; COPYING.README says which headers carry BSD, MINPACK or other terms.
+install_licenses "$DEPS/eigen" eigen "$DEPS/src/eigen"/COPYING.*
+# COPYING.README: "primarily MPL2"; some headers are BSD or LGPL-2.1 (-DEIGEN_MPL2_ONLY turns the latter into an error).
+license_info "$DEPS/eigen" eigen 3.4.0 "MPL-2.0; some headers BSD-3-Clause, Apache-2.0, MINPACK or LGPL-2.1 (COPYING.README)"

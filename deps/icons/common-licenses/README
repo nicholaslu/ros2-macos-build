@@ -6,3 +6,7 @@ directory, so they ship here, as share/common-licenses/ next to share/icons/).
 GPL-2, GPL-3: https://www.gnu.org/licenses/gpl-{2.0,3.0}.txt
 LGPL-2.1, LGPL-3, GFDL-1.2: SPDX license-list-data (text/<id>-only.txt);
 LGPL-3 there includes the GPL-3 text it supplements.
+CC-BY-SA-4.0, CC-BY-SA-3.0, CC-BY-3.0: SPDX license-list-data (text/<id>.txt); the
+themes' COPYRIGHT files name these (Yaru's icons are CC-BY-SA, Humanity's and Adwaita's
+parts CC-BY-SA-3.0 or CC-BY-3.0). The COPYRIGHT files also name CC-BY-SA-2.0-IT and
+GPL/LGPL variants whose texts are not shipped separately: see the COPYRIGHT file.

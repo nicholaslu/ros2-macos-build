@@ -9,3 +9,6 @@ unpack "$tgz" "$DEPS/src/zstd"
 cmake_install "$DEPS/src/zstd/build/cmake" "$DEPS/zstd" \
   -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -DZSTD_BUILD_CONTRIB=OFF \
   -DZSTD_BUILD_STATIC=OFF -DZSTD_BUILD_SHARED=ON
+# Offered under BSD-3-Clause (LICENSE) or GPL-2.0 (COPYING).
+install_licenses "$DEPS/zstd" zstd "$DEPS/src/zstd/LICENSE" "$DEPS/src/zstd/COPYING"
+license_info "$DEPS/zstd" zstd 1.5.7 "BSD-3-Clause OR GPL-2.0-only"

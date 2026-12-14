@@ -7,3 +7,6 @@ tgz="$(fetch https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz \
 unpack "$tgz" "$DEPS/src/lz4"
 cmake_install "$DEPS/src/lz4/build/cmake" "$DEPS/lz4" \
   -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLZ4_BUILD_CLI=OFF -DLZ4_BUILD_LEGACY_LZ4C=OFF
+# The library (lib/) is BSD-2-Clause; the programs in programs/ are GPL-2.0 and are not built. LICENSE has both.
+install_licenses "$DEPS/lz4" lz4 "$DEPS/src/lz4/LICENSE"
+license_info "$DEPS/lz4" lz4 1.10.0 "BSD-2-Clause (library; the GPL-2.0 programs are not built)"
