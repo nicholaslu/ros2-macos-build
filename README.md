@@ -46,7 +46,7 @@ Ubuntu 24.04 where possible:
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
 | PySide2 | 5.15.16 | see below |
-| Boost | 1.83.0 | all headers (`opt/boost/include`, 178 MB) and the compiled libraries the core's add-ons link, shared, as `libboost_<name>.dylib`: atomic, chrono, date_time, filesystem, program_options, regex, serialization (and wserialization), system, thread (1.9 MB). Used in the core only by `filters` (`circular_buffer`, header-only); OMPL, slam_toolbox and the other add-ons link the libraries, so an add-on never ships a second Boost. A library missing here (log, iostreams, ...) is added to `LIBS` in `deps/boost/build.sh`. `build.sh` compiles and runs a program against it through its CMake package. Licence BSL-1.0 in `opt/boost/share/boost` |
+| Boost | 1.83.0 | all headers (`opt/boost/include`, 178 MB) and the compiled libraries the core's add-ons link, shared, as `libboost_<name>.dylib`: atomic, chrono, date_time, filesystem, program_options, regex, serialization (and wserialization), system, thread (1.9 MB). Used in the core only by `filters` (`circular_buffer`, header-only); OMPL, slam_toolbox and the other add-ons link the libraries, so an add-on never ships a second Boost. A library missing here (log, iostreams, ...) is added to `LIBS` in `deps/boost/build.sh`. `build.sh` compiles and runs a program against it through its CMake package. Licence BSL-1.0 in `opt/boost/share/licenses/boost` |
 | SDL2 | 2.30.0 | for `joy`. `sdl2_vendor` would download SDL 2.0.20 in the middle of the colcon build and keep a copy in its install space; with this prefix on the path it installs nothing (`colcon.meta`), as on Ubuntu |
 | libogg, libtheora | 1.3.5, 1.1.1 | for `theora_image_transport` (same versions on Ubuntu 22.04 and 24.04). libtheora is autotools only, with a 2009 `config.guess`; `libtheoraenc` is linked against `libtheoradec` (Mach-O wants its symbols) |
 | Icon themes | Yaru 24.04.2, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
@@ -248,8 +248,7 @@ Ubuntu 24.04's versions unless noted. Build times: 10 cores, against the unpacke
 | nlohmann/json | 3.11.3 | 1.0 MB | 1 s | `nav2_route`, `nav2_smac_planner` |
 | GeographicLib | 2.3 | 2.5 MB | 5 s | `robot_localization` |
 | oneTBB | 2021.11.0 | 2.2 MB | 4 s | karto_sdk / `slam_toolbox`; not on the task's list |
-| SuiteSparse | 7.6.1 | 3.4 MB | 17 s | config, AMD, CAMD, COLAMD, CCOLAMD, CHOLMOD, SPQR, CXSparse (Ceres, `slam_toolbox`); BLAS/LAPACK are Accelerate |
-| Ceres Solver | 2.2.0 | 9.3 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; with SuiteSparse and miniglog instead of glog+gflags |
+| Ceres Solver | 2.2.0 | 4.7 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; sparse algebra from Apple's Accelerate (`ACCELERATE_SPARSE`) and Eigen (`EIGEN_SPARSE`), LAPACK from Accelerate, miniglog instead of glog+gflags. **No SuiteSparse**: its CHOLMOD supernodal code is GPL and nothing GPL is shipped |
 | OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2); MoveIt reuses it |
 
 Boost (1.83.0) and Eigen are the core's (`opt/boost`, `opt/eigen`): OMPL, `slam_toolbox` and `robot_localization` link

@@ -5,3 +5,4 @@ tgz="$(fetch https://github.com/jlblancoc/nanoflann/archive/refs/tags/v1.5.4.tar
   a7f64d0bdff42614c561e52680b16de46c0edac9719f21f935c5e1f8b0654afc nanoflann-1.5.4.tar.gz)"
 unpack "$tgz" "$DEPS/src/nanoflann"
 cmake_install "$DEPS/src/nanoflann" "$DEPS/nanoflann" -DNANOFLANN_BUILD_EXAMPLES=OFF -DNANOFLANN_BUILD_TESTS=OFF
+install_licenses "$DEPS/nanoflann" nanoflann "$DEPS/src/nanoflann/COPYING"

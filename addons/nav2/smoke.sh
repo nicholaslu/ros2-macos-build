@@ -15,7 +15,16 @@ check "add-on files are in the core's prefix" bash -c \
   "for p in nav2_bringup nav2_bt_navigator behaviortree_cpp slam_toolbox robot_localization bondcpp; do \
      d=\$(ros2 pkg prefix \$p 2>/dev/null || true); [ \"\$d\" = '$PREFIX' ] || { echo \"\$p: \$d\"; exit 1; }; done"
 check "third-party libraries came with the add-on (opt/): ompl, ceres, zeromq, graphicsmagick, tbb" bash -c \
-  "for d in ompl/lib/libompl ceres/lib/libceres zeromq/lib/libzmq graphicsmagick/lib/libGraphicsMagick++ tbb/lib/libtbb suitesparse/lib/libcholmod; do ls '$PREFIX'/opt/\$d*.dylib > /dev/null || { echo missing \$d; exit 1; }; done"
+  "for d in ompl/lib/libompl ceres/lib/libceres zeromq/lib/libzmq graphicsmagick/lib/libGraphicsMagick++ tbb/lib/libtbb; do ls '$PREFIX'/opt/\$d*.dylib > /dev/null || { echo missing \$d; exit 1; }; done"
+check "every opt/<name> of the add-on ships its licence texts (share/licenses/<name>/)" bash -c "
+  m='$PREFIX/share/ros2_macos_addons/nav2.files'
+  for n in \$(sed -n 's|^opt/\([^/]*\)/.*|\1|p' \$m | sort -u); do
+    grep -q \"^opt/\$n/share/licenses/\" \$m && [ -s \"$PREFIX/\$(grep -m1 \"^opt/\$n/share/licenses/\" \$m)\" ] || { echo \"opt/\$n: no licence\"; exit 1; }
+  done; echo ok"
+check "nothing in the add-on is, or links, SuiteSparse (CHOLMOD, SPQR, CXSparse...) or another GPL library" bash -c "
+  m='$PREFIX/share/ros2_macos_addons/nav2.files'
+  ! grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd' \$m &&
+  ! { grep -E '\\.(dylib|so)\$' \$m | sed 's|^|$PREFIX/|' | tr '\\n' '\\0' | xargs -0 otool -L 2>/dev/null | grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd|libgmp|libreadline'; }"
 check "Python: nav2_simple_commander, nav2_msgs, geographic_msgs, tf_transformations, bond, slam_toolbox" python3 -c "
 from nav2_simple_commander.robot_navigator import BasicNavigator
 from nav2_msgs.action import NavigateToPose, ComputePathToPose
@@ -214,7 +223,7 @@ ekf_fuses_odometry() {
   return $ok
 }
 check "robot_localization ekf_node fuses /odom into /odometry/filtered" ekf_fuses_odometry
-check "slam_toolbox async node starts (Ceres, SuiteSparse, TBB, karto) and stays up" node_stays_up /slam_toolbox slam_toolbox async_slam_toolbox_node
+check "slam_toolbox async node starts (Ceres on Accelerate, TBB, karto) and stays up" node_stays_up /slam_toolbox slam_toolbox async_slam_toolbox_node
 check "nav2_amcl starts and stays up" node_stays_up /amcl nav2_amcl amcl
 check "nav2_costmap_2d standalone costmap node starts" node_stays_up /costmap/costmap nav2_costmap_2d nav2_costmap_2d --ros-args -r __ns:=/costmap -r __node:=costmap
 check "BehaviorTree.CPP: the Nav2 BT plugin libraries load" python3 -c "

@@ -217,6 +217,11 @@ def main():
             log("  " + c)
         sys.exit(1)
     p.new_files = sorted(set(addon.file_list(prefix)) - set(core_files))
+    # Every third-party prefix the add-on ships carries its licence texts: opt/<name>/share/licenses/<name>/*
+    missing = [n for n in sorted({f.split("/")[1] for f in p.new_files if f.startswith("opt/") and f.count("/") > 1})
+               if n != "bundled" and not any(f.startswith(f"opt/{n}/share/licenses/") for f in p.new_files)]
+    if missing:
+        sys.exit("no licence texts (opt/<name>/share/licenses/<name>/) for: " + ", ".join(missing))
     p.relocate()
     p.sign()
     p.fix_shebangs()

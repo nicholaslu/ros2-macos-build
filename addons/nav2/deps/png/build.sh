@@ -13,3 +13,4 @@ rm -f "${DEPS:?}"/png/bin/*-config "${DEPS:?}"/png/lib/pkgconfig/*-config
 rm -rf "${DEPS:?}/png/bin"
 make_relocatable "$DEPS/png"
 rm -rf "${DEPS:?}/png/share/man"
+install_licenses "$DEPS/png" png "$DEPS/src/png/LICENSE"

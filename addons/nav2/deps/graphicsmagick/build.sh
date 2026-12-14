@@ -36,3 +36,4 @@ rm -f "${prefix:?}"/lib/*.la "${prefix:?}"/bin/*-config
 rm -rf "${prefix:?}/share/man" "${prefix:?}/share/doc" "${prefix:?}/bin"
 make_relocatable "$prefix"
 rm -f "$DEPS/gm-configure.log" "$DEPS/gm-make.log"
+install_licenses "$prefix" graphicsmagick "$src/Copyright.txt"

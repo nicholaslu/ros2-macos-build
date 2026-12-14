@@ -32,3 +32,17 @@ fix_install_names() {
     codesign --force --sign - "$lib" > /dev/null 2>&1
   done
 }
+
+# install_licenses <prefix> <name> <licence file>...: the licence texts of a library, as
+# <prefix>/share/licenses/<name>/<file> (what the core's opt/<name>/share/... carries). Files from
+# different source trees with the same name are told apart by the directory they came from
+# (xtl-LICENSE, xsimd-LICENSE). Fails if a file is missing: a licence must not be dropped silently.
+install_licenses() {
+  local prefix=$1 name=$2; shift 2
+  local dest="$prefix/share/licenses/$name" f
+  mkdir -p "$dest"
+  for f in "$@"; do
+    [[ -f "$f" ]] || { echo "install_licenses: no $f" >&2; return 1; }
+    cp "$f" "$dest/$(basename "$(dirname "$f")")-$(basename "$f")"
+  done
+}

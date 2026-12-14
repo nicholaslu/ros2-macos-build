@@ -19,3 +19,4 @@ cmake -S "$DEPS/src/cppzmq" -B "$DEPS/build/cppzmq" -DCMAKE_INSTALL_PREFIX="$pre
 cmake --install "$DEPS/build/cppzmq" > /dev/null
 rm -rf "$DEPS/build/cppzmq"
 make_relocatable "$prefix"
+install_licenses "$prefix" zeromq "$DEPS/src/zeromq/LICENSE" "$DEPS/src/cppzmq/LICENSE"
