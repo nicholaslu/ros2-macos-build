@@ -232,7 +232,7 @@ Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.p
 - **Robot descriptions and tools**: joint_state_publisher and joint_state_publisher_gui 2.4.3 (the GUI works with PySide2),
   nav2_minimal_tb4_description and nav2_minimal_tb3_sim 1.0.1.
 
-PACKAGE_COUNTS (`ros2-macos-addon list` shows `Nav2 1.3.14`). It needs the Python packages of `addons/nav2/requirements.txt`
+82 ROS packages (and 12 `*_macos_dep` pseudo-packages for the libraries below), 9998 files, 271 MB unpacked, archive 24.8 MB (17.9 MB before ros2_control and the descriptions; the core's 91 MB is unchanged) (`ros2-macos-addon list` shows `Nav2 1.3.14`). It needs the Python packages of `addons/nav2/requirements.txt`
 (`transforms3d`, `filelock`, `graphviz`) in the venv next to `requirements-runtime.txt`; *building* it needs `jinja2` and `typeguard`
 (`addons/nav2/requirements-build.txt`, installed by `addons/build.sh`; generate_parameter_library's generator, also for
 workspaces of your own that use it).
@@ -291,9 +291,9 @@ Patches (`addons/nav2/patches/`; the first five come from the user's macOS/iOS t
 
 Licences. Every `opt/<name>` of the add-on carries its texts in `opt/<name>/share/licenses/<name>/` (the core's Boost in
 `opt/boost/share/licenses/boost/`); `tools/package_addon.py` fails on one without, and the smoke test checks it:
-Boost BSL-1.0; libpng (libpng licence v2); GraphicsMagick (its `Copyright.txt`: MIT-like); libzmq MPL-2.0 and cppzmq MIT; xtl, xsimd, xtensor BSD-3-Clause;
+Boost BSL-1.0; {fmt} MIT; tl::expected CC0-1.0; libpng (libpng licence v2); GraphicsMagick (its `Copyright.txt`: MIT-like); libzmq MPL-2.0 and cppzmq MIT; xtl, xsimd, xtensor BSD-3-Clause;
 nanoflann BSD-2/3-style; nlohmann/json MIT; GeographicLib MIT; oneTBB Apache-2.0; Ceres BSD-3-Clause; OMPL BSD-3-Clause. No GPL code: no SuiteSparse (the smoke test
-checks that no library of the add-on is, or links, CHOLMOD, SPQR, CXSparse or UMFPACK). The ROS packages are Apache-2.0, BSD, MIT, MPL-1.1 (`smclib`), and LGPL (`slam_toolbox`, `nav2_amcl`).
+checks that no library of the add-on is, or links, CHOLMOD, SPQR, CXSparse or UMFPACK). The 82 ROS packages are Apache-2.0 (49), BSD-3-Clause/BSD (26), MIT (5), BSL-1.0 (`tcb_span`), CC0-1.0 (`tl_expected`), MPL-1.1 (`smclib`), and LGPL (`slam_toolbox`, `nav2_amcl`).
 
 `addons/build.sh` links the overlay with **`-Wl,-dead_strip_dylibs`**, Apple's `--as-needed` (Ubuntu's gcc passes `--as-needed`; Apple's linker keeps every
 library it is given): Nav2 packages link all libraries `nav2_costmap_2d` exports, including `layers`, which is a *plugin* library. Kept as a dependency it is loaded at start-up, its
@@ -308,11 +308,10 @@ own vendored cppzmq, JSON and tinyxml2 are used; the ZeroMQ prefix serves libzmq
 finding them through CMake, expecting `/usr/include` (a workspace that includes `nav2_route`'s headers needs the same).
 
 Results (2026-12-14, a fresh clone, 10 cores, M3 MacBook Air; the core is `jazzy-<commit>`): core `.tar.zst` 91 MB (it grew by the
-real Boost, 180 MB unpacked), add-on `.tar.zst` 17.9 MB (6747 files, 55 ROS packages + 10 `*_macos_dep`
-pseudo-packages); unpacking the core takes 4 s; the add-on's libraries 159 s, its colcon overlay 540 s (clean),
-packaging 48 s; `check_relocatable` on core + add-on: 1160 Mach-O files, 0 problems, 0 run-time files with build paths,
-and the packaging step verified that all 60413 core files are unchanged. Smoke test from both archives unpacked
-into a path with a space, fresh venv: 26 core checks + 31 Nav2 checks (57; 59 with `--gui`), all green.
+real Boost, 180 MB unpacked), add-on `.tar.zst` 24.8 MB (9998 files, 82 ROS packages + 12 `*_macos_dep`); unpacking the core takes 5 s; the add-on's
+libraries 141 s, its colcon overlay 415 s (clean), packaging 48 s; `check_relocatable` on core + add-on: 1214 Mach-O files, 0 problems, 0 run-time files
+with build paths, and the packaging step verified that all 60410 core files are unchanged. Smoke test from both archives unpacked into a path with a space,
+fresh venv: 26 core checks + 38 add-on checks (64; 65 with `--gui`), all green.
 
 The smoke checks (`addons/nav2/smoke.sh`) run, in the core's sandbox and without `DYLD_*`: `ros2-macos-addon`;
 `nav2_map_server` publishing `/map` from a PGM and from a PNG; `nav2_bringup`'s own `navigation_launch.py` with its
@@ -321,6 +320,10 @@ by its lifecycle manager over a static map, static TF and a fake `/odom`, then `
 /compute_path_to_pose` with NavFn, SmacPlannerHybrid (OMPL) and SmacPlanner2D, and `/smooth_path` with the Ceres-based
 constrained smoother; `robot_localization`'s EKF fusing an odometry; slam_toolbox, AMCL and the costmap node starting;
 every `nav2_*_bt_node` library loading; and, with `--gui`, `rviz2 -d nav2_default_view.rviz` creating Nav2's panels.
+Added with ros2_control: `controller_manager` with mock hardware (a URDF with `mock_components/GenericSystem`, published by robot_state_publisher) loads and activates
+`joint_state_broadcaster` and `diff_drive_controller` (`ros2 control list_controllers` shows both active), and a stamped `cmd_vel` makes `/joint_states` move;
+the ros2_control libraries load; `rqt_controller_manager` loads under PySide2; `joint_state_publisher_gui` starts under PySide2; `tb4_loopback_simulation.launch.py` and
+`tb3_loopback_simulation.launch.py` (headless, composed, with MPPI) come up, take an initial pose, and a `NavigateToPose` goal succeeds.
 
 ## Patches
 
