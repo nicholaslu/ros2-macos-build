@@ -87,9 +87,9 @@ only what they need and each add-on builds in its own CI job.
 |---|---|
 | Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on jazzy and humble |
 | Lyrical: the desktop additions of jazzy and humble | next for lyrical |
-| **Nav2** add-on (navigation2, nav2_bringup; no simulation packages) | next; defines the add-on tooling |
+| **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, ros2_control, the TurtleBot 3/4 loopback simulations; no Gazebo) | built and tested on `jazzy`; first release with the next Jazzy tag. Humble and Lyrical later |
 | **Gazebo** Harmonic add-on | feasibility probe first |
-| **MoveIt 2** add-on | after Nav2; shares Boost and OMPL with it |
+| **MoveIt 2** add-on | next; uses the core's Boost, and OMPL as the Nav2 add-on builds it |
 | **rmw_zenoh** add-on (Humble, Jazzy, Lyrical) | planned. Not in the core: Ubuntu's desktop does not include it either (`ros-<distro>-rmw-zenoh-cpp` is a separate package). Its build needs Rust, which stays in that add-on's CI job; select it with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` |
 | PCL-based packages (`pcl_ros`, `perception_pcl`) | not planned yet |
 
