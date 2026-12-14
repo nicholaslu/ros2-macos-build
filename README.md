@@ -266,7 +266,15 @@ Patches (`addons/nav2/patches/`; the first five come from the user's macOS/iOS t
 | `nav2_behavior_tree_template_keyword` | the same `template` keyword, for `blackboard->template set<std::chrono::milliseconds>(...)` in `bt_action_server_impl.hpp` (jazzy only; the iOS tree is a newer snapshot) |
 | `nav2_mppi_controller_apple_clang` | `CMAKE_CXX_COMPILER_ID STREQUAL "Clang"` is false for Apple's Clang (`AppleClang`), so GCC's `-fconcepts` was passed to it |
 | `nav2_smac_planner_unused_omp_header` | `a_star.cpp` includes `<omp.h>` and uses nothing from it; Apple Clang has no OpenMP, and a libomp is not worth shipping for an unused include |
+| `slam_toolbox_no_suitesparse`, `nav2_constrained_smoother_no_suitesparse` | `find_package(Ceres COMPONENTS SuiteSparse)`, `find_package(CHOLMOD)` and `find_package(CSparse)` (neither CHOLMOD nor CXSparse is used directly): this add-on ships no SuiteSparse, because CHOLMOD's supernodal code is GPL. Ceres still finds a sparse library (Accelerate or Eigen) |
+| `slam_toolbox_ceres_sparse_library` | `ceres_solver.cpp` hard-coded `SUITE_SPARSE` and `dynamic_sparsity = true`. Now: SuiteSparse if this Ceres has it (`IsSparseLinearAlgebraLibraryTypeAvailable`, so Linux behaves as upstream), else **`EIGEN_SPARSE` with dynamic sparsity**. On Cartographer's public 2D backpack bag (`addons/nav2/bench/`) the 16 loop-closure solves took 3.7 ms on average with that, 5.0 ms with `ACCELERATE_SPARSE` (which Ceres cannot combine with dynamic sparsity), and both draw the same floor plan. New parameters `ceres_sparse_library` (`AUTO`, `SUITE_SPARSE`, `EIGEN_SPARSE`, `ACCELERATE_SPARSE`) and `ceres_dynamic_sparsity` (`AUTO`, `true`, `false`) override it |
 | `slam_toolbox_no_pkgconfig_g2o` | `find_package(PkgConfig REQUIRED)` and `find_package(G2O REQUIRED)`, neither used (there is no `pkg-config` on macOS, and no g2o on Ubuntu's dependency list either) |
+
+Licences. Every `opt/<name>` of the add-on carries its texts in `opt/<name>/share/licenses/<name>/` (the core's Boost in
+`opt/boost/share/licenses/boost/`); `tools/package_addon.py` fails on one without, and the smoke test checks it:
+Boost BSL-1.0; libpng (libpng licence v2); GraphicsMagick (its `Copyright.txt`: MIT-like); libzmq MPL-2.0 and cppzmq MIT; xtl, xsimd, xtensor BSD-3-Clause;
+nanoflann BSD-2/3-style; nlohmann/json MIT; GeographicLib MIT; oneTBB Apache-2.0; Ceres BSD-3-Clause; OMPL BSD-3-Clause. No GPL code: no SuiteSparse (the smoke test
+checks that no library of the add-on is, or links, CHOLMOD, SPQR, CXSparse or UMFPACK). The ROS packages are Apache-2.0, BSD, MIT, MPL-1.1 (`smclib`), and LGPL (`slam_toolbox`, `nav2_amcl`).
 
 The iOS tree's `behaviortree_cpp_without_examples` is not a patch here: `addons/nav2/colcon.meta` passes
 `-DBTCPP_EXAMPLES=OFF -DBTCPP_BUILD_TOOLS=OFF` to that package (a per-package `cmake-args` entry is appended to
