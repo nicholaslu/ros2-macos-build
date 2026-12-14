@@ -112,7 +112,7 @@ nav_stack() {  # starts everything in the background (stopped by the EXIT trap's
   ros2 launch nav2_bringup navigation_launch.py params_file:="$N/nav2_params.yaml" use_composition:=False autostart:=true \
     > "$N/navigation_launch.log" 2>&1 &
 }
-lifecycle_active() { ros2 service call /lifecycle_manager_navigation/is_active std_srvs/srv/Trigger 2>&1 | grep -q 'success=True'; }
+lifecycle_active() { limit 20 ros2 service call /lifecycle_manager_navigation/is_active std_srvs/srv/Trigger 2>&1 | grep -q 'success=True'; }
 nav2_lifecycle_active() {
   nav_stack
   if wait_for 240 lifecycle_active; then return 0; fi
@@ -300,3 +300,115 @@ libs = sorted(glob.glob(os.path.join(get_package_prefix('nav2_behavior_tree'), '
 assert len(libs) > 40, libs
 for l in libs: ctypes.CDLL(l)
 print(len(libs), 'plugin libraries loaded')"
+
+# --- ros2_control (controller_manager, mock hardware, joint_state_broadcaster, diff_drive_controller) --------
+# A URDF with one `mock_components/GenericSystem` and two wheel joints, published by robot_state_publisher
+# (the controller manager takes its description from the topic). realtime_tools asks for SCHED_FIFO and
+# the lock of memory, which macOS may refuse: the node must go on with a warning.
+cat > "$N/diff.urdf" <<'XML'
+<?xml version="1.0"?>
+<robot name="mock_diff">
+  <link name="base_link"/><link name="left_wheel"/><link name="right_wheel"/>
+  <joint name="left_wheel_joint" type="continuous">
+    <parent link="base_link"/><child link="left_wheel"/><origin xyz="0 0.1 0"/><axis xyz="0 1 0"/>
+  </joint>
+  <joint name="right_wheel_joint" type="continuous">
+    <parent link="base_link"/><child link="right_wheel"/><origin xyz="0 -0.1 0"/><axis xyz="0 1 0"/>
+  </joint>
+  <ros2_control name="mock_base" type="system">
+    <hardware><plugin>mock_components/GenericSystem</plugin><param name="calculate_dynamics">true</param></hardware>
+    <joint name="left_wheel_joint"><command_interface name="velocity"/><state_interface name="position"/><state_interface name="velocity"/></joint>
+    <joint name="right_wheel_joint"><command_interface name="velocity"/><state_interface name="position"/><state_interface name="velocity"/></joint>
+  </ros2_control>
+</robot>
+XML
+cat > "$N/controllers.yaml" <<'YAML'
+controller_manager:
+  ros__parameters:
+    update_rate: 50
+    joint_state_broadcaster: {type: joint_state_broadcaster/JointStateBroadcaster}
+    diff_drive_controller: {type: diff_drive_controller/DiffDriveController}
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ["right_wheel_joint"]
+    wheel_separation: 0.2
+    wheel_radius: 0.05
+    cmd_vel_timeout: 5.0
+YAML
+cat > "$N/wheel_motion.py" <<'PY'
+# /joint_states must change while diff_drive_controller is driven by a stamped cmd_vel (jazzy: TwistStamped).
+import sys, time, rclpy
+from rclpy.node import Node
+from sensor_msgs.msg import JointState
+from geometry_msgs.msg import TwistStamped
+rclpy.init(); n = Node('wheel_motion')
+pub = n.create_publisher(TwistStamped, '/diff_drive_controller/cmd_vel', 10)
+pos = []
+n.create_subscription(JointState, '/joint_states', lambda m: pos.append(list(m.position)) if len(m.position) == 2 else None, 10)
+end = time.time() + 40
+while time.time() < end and (len(pos) < 2 or abs(pos[-1][0] - pos[0][0]) < 0.5):
+    m = TwistStamped(); m.header.stamp = n.get_clock().now().to_msg(); m.header.frame_id = 'base_link'; m.twist.linear.x = 0.2
+    pub.publish(m); rclpy.spin_once(n, timeout_sec=0.1)
+print('left wheel position', pos[0][0] if pos else None, '->', pos[-1][0] if pos else None)
+sys.exit(0 if len(pos) >= 2 and pos[-1][0] - pos[0][0] >= 0.5 else 1)
+PY
+controller_active() { ros2 control list_controllers 2>/dev/null | grep -E "^$1 .* active" > /dev/null; }
+ros2_control_mock() {
+  ros2 run robot_state_publisher robot_state_publisher --ros-args -p "robot_description:=$(cat "$N/diff.urdf")" > "$N/rsp_ctl.log" 2>&1 & local rsp=$! ok=1
+  ros2 run controller_manager ros2_control_node --ros-args --params-file "$N/controllers.yaml" > "$N/cm.log" 2>&1 & local cm=$!
+  if wait_for 60 has_node /controller_manager \
+     && limit 120 ros2 run controller_manager spawner joint_state_broadcaster diff_drive_controller --controller-manager /controller_manager > "$N/spawner.log" 2>&1 \
+     && wait_for 30 controller_active joint_state_broadcaster && wait_for 30 controller_active diff_drive_controller \
+     && limit 60 python3 "$N/wheel_motion.py" | tee "$N/wheel.out"; then ok=0; fi
+  [ $ok -eq 0 ] || { tail -8 "$N/spawner.log"; tail -8 "$N/cm.log"; ros2 control list_controllers 2>&1 | tail -4; }
+  grep -E "RT scheduling|real-time|FIFO|lock" "$N/cm.log" | head -3
+  kill $rsp $cm 2>/dev/null; pkill -f "$PREFIX/.*(ros2_control_node|robot_state_publisher)"; wait $rsp $cm 2>/dev/null
+  return $ok
+}
+check "ros2_control: controller_manager + mock hardware load and activate joint_state_broadcaster and diff_drive_controller; /joint_states follows a cmd_vel" ros2_control_mock
+check "ros2_control: hardware_interface, controller_interface, controller_manager, joint_limits, control_toolbox, realtime_tools, rsl, pal_statistics libraries load" python3 -c "
+import ctypes, os
+from ament_index_python.packages import get_package_prefix
+for pkg, lib in (('hardware_interface', 'libhardware_interface'), ('controller_interface', 'libcontroller_interface'),
+                 ('controller_manager', 'libcontroller_manager'), ('joint_limits', 'libjoint_limits_helpers'),
+                 ('realtime_tools', 'librealtime_tools'), ('control_toolbox', 'libcontrol_toolbox'),
+                 ('rsl', 'librsl'), ('pal_statistics', 'libpal_statistics')):
+    ctypes.CDLL(os.path.join(get_package_prefix(pkg), 'lib', lib + '.dylib'))
+print('loaded')"
+rqt_controller_manager_loads() {
+  QT_QPA_PLATFORM=offscreen rqt --standalone rqt_controller_manager.controller_manager.ControllerManager > "$N/rqt_cm.log" 2>&1 & local pid=$! ok=1
+  wait_for 60 grep -q '_load_plugin(.*) successful' "$N/rqt_cm.log" && sleep 3 && ok=0
+  grep -q -E 'Traceback|failed to load|could not load' "$N/rqt_cm.log" && ok=1
+  [ $ok -eq 0 ] || tail -15 "$N/rqt_cm.log"
+  kill -KILL $pid 2>/dev/null; wait $pid 2>/dev/null
+  return $ok
+}
+check "rqt_controller_manager loads under PySide2" rqt_controller_manager_loads
+check "joint_state_publisher_gui starts under PySide2 and configures a robot" bash -c "
+  ros2 run robot_state_publisher robot_state_publisher --ros-args -p \"robot_description:=\$(cat $N/diff.urdf)\" > $N/rsp_jsp.log 2>&1 &
+  QT_QPA_PLATFORM=offscreen ros2 run joint_state_publisher_gui joint_state_publisher_gui > $N/jspg.log 2>&1 &
+  for i in \$(seq 60); do grep -q 'Got description, configuring robot' $N/jspg.log && break; sleep 0.5; done
+  r=1; grep -q 'Got description, configuring robot' $N/jspg.log && ! grep -q Traceback $N/jspg.log && r=0
+  pkill -f '$PREFIX/.*(joint_state_publisher_gui|robot_state_publisher)'; [ \$r -eq 0 ] || tail -10 $N/jspg.log; exit \$r"
+
+# --- the loopback simulations of nav2_bringup (no Gazebo): the whole stack, composed, headless, on the robot -----
+# descriptions of nav2_minimal_tb3_sim / nav2_minimal_tb4_description. The loopback simulator waits for an initial pose
+# (RViz's "2D Pose Estimate"): publish it until it says it has it; then a NavigateToPose goal must succeed.
+loopback_goal() {  # loopback_goal <tb3|tb4> <initial x> <initial y> <goal x> <goal y>
+  local name=$1 ix=$2 iy=$3 gx=$4 gy=$5 pid ok=1 log="$N/loopback_$1.log"
+  # perl directly: $pid is then limit.pl, whose SIGTERM handler takes down the whole process group of the launch
+  perl "$WORK/limit.pl" 900 ros2 launch nav2_bringup "${name}_loopback_simulation.launch.py" use_rviz:=False > "$log" 2>&1 & pid=$!
+  pose_given() { grep -q 'Received initial pose' "$log" || { ros2 topic pub --once /initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
+    "{header: {frame_id: map}, pose: {pose: {position: {x: $ix, y: $iy}, orientation: {w: 1.0}}}}" > /dev/null 2>&1; false; }; }
+  goal_once() { limit 120 ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
+    "{pose: {header: {frame_id: map}, pose: {position: {x: $gx, y: $gy}, orientation: {w: 1.0}}}}" > "$N/goal_$name.out" 2>&1 \
+    && grep -q 'Goal finished with status: SUCCEEDED' "$N/goal_$name.out"; }
+  if wait_for 180 pose_given && wait_for 300 lifecycle_active && wait_for 240 goal_once; then ok=0; fi
+  [ $ok -eq 0 ] || { grep -E 'ERROR|FATAL' "$log" | tail -6; tail -12 "$N/goal_$name.out" 2>/dev/null; }
+  kill $pid 2>/dev/null; wait $pid 2>/dev/null
+  pkill -f "$PREFIX/.*(component_container|loopback_simulator|robot_state_publisher|map_server|lifecycle_manager)"
+  return $ok
+}
+check "tb4_loopback_simulation.launch.py (headless) comes up and a NavigateToPose goal succeeds" loopback_goal tb4 0.0 0.0 1.0 0.0
+check "tb3_loopback_simulation.launch.py (headless) comes up and a NavigateToPose goal succeeds" loopback_goal tb3 -2.0 -0.5 -1.0 -0.5

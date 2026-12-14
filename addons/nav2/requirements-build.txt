@@ -1,0 +1,7 @@
+# Python packages needed to *build* the Nav2 add-on, on top of requirements-build.txt: generate_parameter_library's
+# generator (ros2_control, control_toolbox, controllers) imports jinja2 and typeguard while compiling. Installed into
+# the build venv by addons/build.sh; nothing of it is needed to run the add-on. (A workspace of your own that uses
+# generate_parameter_library needs them in its build venv too.)
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+typeguard==4.7.0

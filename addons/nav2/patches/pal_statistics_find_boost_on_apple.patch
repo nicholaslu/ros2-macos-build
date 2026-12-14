@@ -1,0 +1,25 @@
+diff --git a/src/pal-robotics/pal_statistics/pal_statistics/CMakeLists.txt b/src/pal-robotics/pal_statistics/pal_statistics/CMakeLists.txt
+index ce15080..39319bf 100644
+--- a/src/pal-robotics/pal_statistics/pal_statistics/CMakeLists.txt
++++ b/src/pal-robotics/pal_statistics/pal_statistics/CMakeLists.txt
+@@ -7,7 +7,11 @@ ament_auto_find_build_dependencies()
+ if(WIN32)
+   # set the same behavior for windows as it is on linux
+   set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
++endif()
+ 
++# Boost's headers (boost/bimap.hpp, boost/lockfree/queue.hpp): on Linux they are in /usr/include, which this
++# CMakeLists relies on. macOS has no such place: find them through CMake (the prefix's opt/boost).
++if(WIN32 OR APPLE)
+   find_package(Boost QUIET COMPONENTS headers)
+   if(NOT Boost_headers_FOUND)
+     find_package(Boost REQUIRED)
+@@ -21,6 +25,8 @@ if(WIN32)
+   target_link_libraries(${PROJECT_NAME}
+           Boost::boost
+   )
++elseif(APPLE)
++  target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${Boost_INCLUDE_DIRS})
+ endif()
+ 
+ include(CheckCXXSourceCompiles)

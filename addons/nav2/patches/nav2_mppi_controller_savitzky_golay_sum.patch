@@ -1,0 +1,15 @@
+diff --git a/src/ros-planning/navigation2/nav2_mppi_controller/include/nav2_mppi_controller/tools/utils.hpp b/src/ros-planning/navigation2/nav2_mppi_controller/include/nav2_mppi_controller/tools/utils.hpp
+index 9f3c6bb..930bc95 100644
+--- a/src/ros-planning/navigation2/nav2_mppi_controller/include/nav2_mppi_controller/tools/utils.hpp
++++ b/src/ros-planning/navigation2/nav2_mppi_controller/include/nav2_mppi_controller/tools/utils.hpp
+@@ -459,7 +459,9 @@ inline void savitskyGolayFilter(
+   }
+ 
+   auto applyFilter = [&](const xt::xarray<float> & data) -> float {
+-      return xt::sum(data * filter, {0}, immediate)();
++      // xt::sum(.., {0}, immediate) of a 1-D array throws std::bad_array_new_length with xtensor 0.25.0 on
++      // libc++; summing over all axes is the same here and does not.
++      return xt::sum(data * filter)();
+     };
+ 
+   auto applyFilterOverAxis =

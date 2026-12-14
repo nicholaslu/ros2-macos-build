@@ -6,3 +6,12 @@ ros-geographic-info/geographic_info/geodesy
 ros-geographic-info/geographic_info/geographic_info
 # bond_core's own tests:
 ros/bond_core/test_bond
+# ros2_control's test-only packages:
+ros-controls/ros2_control/hardware_interface_testing
+ros-controls/ros2_control/ros2_control_test_assets
+# nav2_bringup names two of ros2_controllers' 32 packages:
+ros-controls/ros2_controllers/* except diff_drive_controller joint_state_broadcaster
+# the Gazebo half of nav2_minimal_turtlebot_simulation (the TB3 description lives in nav2_minimal_tb3_sim):
+ros-navigation/nav2_minimal_turtlebot_simulation/nav2_minimal_tb4_sim
+# generate_parameter_library's examples:
+ros-tooling/generate_parameter_library/* except generate_parameter_library generate_parameter_library_py parameter_traits

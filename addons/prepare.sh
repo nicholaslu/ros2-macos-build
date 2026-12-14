@@ -5,8 +5,8 @@
 #
 # addons/<name>/addon.repos   the sources (vcs); `# release-bot: follow-apt` entries
 # addons/<name>/patches/      git-format patches, applied in name order
-# addons/<name>/ignore.txt    packages of those repositories that are not built:
-#                             <repository key>/<directory>, one per line (COLCON_IGNORE)
+# addons/<name>/ignore.txt    packages of those repositories that are not built, one per line (COLCON_IGNORE):
+#                             <repository key>/<directory>, or <repository key>/* except <dir> <dir>...
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 addon=${1:?usage: addons/prepare.sh <addon>}
@@ -31,8 +31,21 @@ for patch in "$ROOT/addons/$addon/patches/"*.patch; do
   echo "applied $(basename "$patch") ($files files)"
 done
 if [ -f "$ROOT/addons/$addon/ignore.txt" ]; then
-  while read -r dir; do
+  # `<repository key>/<directory>`, or `<repository key>/* except <directory> <directory>...`: every package
+  # directory of the repository but those.
+  while read -r dir _except keep; do
     [ -n "$dir" ] && [ "${dir#\#}" = "$dir" ] || continue
+    if [ "${dir##*/}" = '*' ]; then
+      repo="${dir%/\*}"
+      [ -d "$AWS/src/$repo" ] || { echo "ignore.txt: no $repo in the sources" >&2; exit 1; }
+      for pkg_xml in "$AWS/src/$repo"/*/package.xml; do
+        d="$(dirname "$pkg_xml")"
+        case " $keep " in *" $(basename "$d") "*) continue ;; esac
+        touch "$d/COLCON_IGNORE"
+      done
+      for k in $keep; do [ -f "$AWS/src/$repo/$k/package.xml" ] || { echo "ignore.txt: no package $k in $repo" >&2; exit 1; }; done
+      continue
+    fi
     [ -d "$AWS/src/$dir" ] || { echo "ignore.txt: no $dir in the sources" >&2; exit 1; }
     touch "$AWS/src/$dir/COLCON_IGNORE"
   done < "$ROOT/addons/$addon/ignore.txt"

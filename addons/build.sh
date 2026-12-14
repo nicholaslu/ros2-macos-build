@@ -27,6 +27,10 @@ done < "$ROOT/addons/$addon/deps.txt"
 
 # shellcheck disable=SC1091
 source "$PYTHON_VENV/bin/activate"
+# Build-time Python packages of this add-on (addons/<name>/requirements-build.txt).
+if [ -f "$ROOT/addons/$addon/requirements-build.txt" ]; then
+  python3 -m pip install -q -r "$ROOT/addons/$addon/requirements-build.txt"
+fi
 SDKROOT="$(xcrun --show-sdk-path)"
 export SDKROOT
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
@@ -44,6 +48,16 @@ export CPATH="${dep_includes%:}"
 
 # shellcheck source=tools/colcon_args.sh
 source "$ROOT/tools/colcon_args.sh"
+# Apple's linker keeps every dylib it is given, however little it uses; GNU's (Ubuntu's gcc passes
+# --as-needed) drops the unused ones. Nav2 packages link all of nav2_costmap_2d's exported libraries, `layers`
+# (a plugin library) among them, so there it is loaded at start-up, as a dependency, and pluginlib cannot load
+# it again as a plugin ("no factory exists for VoxelLayer") in a composed container. -dead_strip_dylibs is
+# --as-needed. (A workspace built on the prefix that loads Nav2 plugins into containers needs the same.)
+COLCON_CMAKE_ARGS+=(
+  "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-dead_strip_dylibs"
+  "-DCMAKE_MODULE_LINKER_FLAGS=-Wl,-dead_strip_dylibs"
+  "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-dead_strip_dylibs"
+)
 meta=()
 [ -f "$ROOT/addons/$addon/colcon.meta" ] && meta=(--metas "$ROOT/addons/$addon/colcon.meta")
 
