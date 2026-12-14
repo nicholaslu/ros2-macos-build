@@ -123,13 +123,15 @@ for n in controller_server smoother_server planner_server route_server behavior_
   check "lifecycle: /$n is active" bash -c "ros2 lifecycle get /$n | grep -q 'active \[3\]'"
 done
 
-path_from() {  # path_from <planner_id>: the planner server returns a path across the map
-  local out
-  out=$(limit 120 ros2 action send_goal /compute_path_to_pose nav2_msgs/action/ComputePathToPose \
+path_once() {  # path_once <planner_id>: one request to the planner server; the answer is kept in $N/path.out
+  limit 120 ros2 action send_goal /compute_path_to_pose nav2_msgs/action/ComputePathToPose \
     "{start: {header: {frame_id: map}, pose: {position: {x: 0.5, y: 0.5}, orientation: {w: 1.0}}}, \
-      goal: {header: {frame_id: map}, pose: {position: {x: 3.5, y: 2.5}, orientation: {w: 1.0}}}, planner_id: '$1', use_start: true}" 2>&1)
-  echo "$out" | grep -q 'Goal finished with status: SUCCEEDED' && [ "$(echo "$out" | grep -c 'position:')" -gt 5 ] || { echo "$out" | tail -25; return 1; }
+      goal: {header: {frame_id: map}, pose: {position: {x: 3.5, y: 2.5}, orientation: {w: 1.0}}}, planner_id: '$1', use_start: true}" > "$N/path.out" 2>&1
+  grep -q 'Goal finished with status: SUCCEEDED' "$N/path.out" && [ "$(grep -c 'position:' "$N/path.out")" -gt 5 ]
 }
+# The lifecycle manager reports active as soon as the servers are; the global costmap may still be
+# waiting for the map (the planner then answers START_OCCUPIED / NO_VALID_PATH): ask again until it answers.
+path_from() { wait_for 90 path_once "$1" || { tail -25 "$N/path.out"; return 1; }; }
 check "ros2 action send_goal /compute_path_to_pose returns a path (NavFn)" path_from GridBased
 check "... with SmacPlannerHybrid (OMPL's Reeds-Shepp)" path_from SmacHybrid
 check "... with SmacPlanner2D" path_from Smac2D
@@ -148,8 +150,8 @@ smooth_path() {
   echo "$out" | grep -q 'Goal finished with status: SUCCEEDED' || { echo "$out" | tail -25; return 1; }
 }
 check "ros2 action send_goal /smooth_path (Ceres, nav2_constrained_smoother)" smooth_path constrained_smoother
-check "bt_navigator: navigate_to_pose and navigate_through_poses actions are served" bash -c \
-  "ros2 action list | grep -qx /navigate_to_pose && ros2 action list | grep -qx /navigate_through_poses"
+actions_served() { local l; l=$(ros2 action list 2>&1) && grep -qx /navigate_to_pose <<< "$l" && grep -qx /navigate_through_poses <<< "$l"; }
+check "bt_navigator: navigate_to_pose and navigate_through_poses actions are served" wait_for 30 actions_served
 pkill -f "$PREFIX/.*navigation_launch" ; pkill -f "$PREFIX/.*(controller_server|planner_server|smoother_server|route_server|behavior_server|bt_navigator|waypoint_follower|velocity_smoother|collision_monitor|opennav_docking|lifecycle_manager|map_server|static_transform_publisher)"
 pkill -f "ros2 topic pub"; sleep 1
 
@@ -223,7 +225,72 @@ ekf_fuses_odometry() {
   return $ok
 }
 check "robot_localization ekf_node fuses /odom into /odometry/filtered" ekf_fuses_odometry
-check "slam_toolbox async node starts (Ceres on Accelerate, TBB, karto) and stays up" node_stays_up /slam_toolbox slam_toolbox async_slam_toolbox_node
+# slam_toolbox mapping a synthetic room: lifecycle configure (the CeresSolver plugin picks its sparse
+# library: SuiteSparse is not in this Ceres, so Eigen's) and activate, then scans of a robot that
+# creeps along a corridor; /map must come out with the walls in it. (Loop-closure solves are
+# measured by addons/nav2/bench; the scan matcher, Boost serialization, TBB and karto run here.)
+cat > "$N/room_feeder.py" <<'PY'
+import math, sys, time, rclpy
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
+from sensor_msgs.msg import LaserScan
+from nav_msgs.msg import OccupancyGrid
+from geometry_msgs.msg import TransformStamped
+from tf2_ros import TransformBroadcaster
+rclpy.init(); n = Node('room_feeder')
+pub = n.create_publisher(LaserScan, '/scan', 10)
+br = TransformBroadcaster(n)
+grid = {}
+n.create_subscription(OccupancyGrid, '/map', lambda g: grid.__setitem__('g', g),
+                      QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
+def ray(x, y, a):  # distance to the walls of a 12 x 4 m corridor, with a pillar at (6, 0)
+    best = 30.0
+    dx, dy = math.cos(a), math.sin(a)
+    for t_wall in ((6 - x) / dx if dx > 1e-9 else (-6 - x) / dx if dx < -1e-9 else None,
+                   (2 - y) / dy if dy > 1e-9 else (-2 - y) / dy if dy < -1e-9 else None):
+        if t_wall and 0 < t_wall < best: best = t_wall
+    px, py = 6 - x, -y                                   # pillar: circle of 0.5 m
+    b = dx * px + dy * py; c = px * px + py * py - 0.25
+    if b * b - c > 0:
+        t_p = b - math.sqrt(b * b - c)
+        if 0 < t_p < best: best = t_p
+    return best
+steps = int(sys.argv[1])
+for i in range(steps):
+    x = -4.0 + 0.1 * i; stamp = n.get_clock().now().to_msg()
+    tf = TransformStamped(); tf.header.stamp = stamp; tf.header.frame_id = 'odom'; tf.child_frame_id = 'base_footprint'
+    tf.transform.translation.x = x; tf.transform.rotation.w = 1.0
+    tf2 = TransformStamped(); tf2.header.stamp = stamp; tf2.header.frame_id = 'base_footprint'; tf2.child_frame_id = 'laser'
+    tf2.transform.rotation.w = 1.0
+    br.sendTransform([tf, tf2])
+    s = LaserScan(); s.header.stamp = stamp; s.header.frame_id = 'laser'
+    s.angle_min, s.angle_max, s.angle_increment = -math.pi, math.pi, math.radians(1.0)
+    s.range_min, s.range_max, s.time_increment, s.scan_time = 0.1, 25.0, 0.0, 0.1
+    s.ranges = [min(ray(x, 0.0, s.angle_min + k * s.angle_increment), 24.0) for k in range(361)]
+    pub.publish(s)
+    end = time.time() + 0.15
+    while time.time() < end: rclpy.spin_once(n, timeout_sec=0.02)
+end = time.time() + 15
+while time.time() < end and 'g' not in grid: rclpy.spin_once(n, timeout_sec=0.2)
+g = grid.get('g')
+occupied = sum(1 for v in g.data if v == 100) if g else 0
+print('map', (g.info.width, g.info.height) if g else None, 'occupied cells', occupied)
+sys.exit(0 if g and occupied > 100 else 1)
+PY
+slam_maps_a_room() {
+  ros2 run slam_toolbox async_slam_toolbox_node --ros-args --params-file "$(ros2 pkg prefix slam_toolbox)/share/slam_toolbox/config/mapper_params_online_async.yaml" \
+    -p minimum_travel_distance:=0.05 -p minimum_time_interval:=0.05 -p map_update_interval:=1.0 -p throttle_scans:=1 -p laser_frame:=laser > "$N/slam.log" 2>&1 & local pid=$! ok=1
+  if wait_for 40 has_node /slam_toolbox \
+     && ros2 lifecycle set /slam_toolbox configure | grep -q 'Transitioning successful' \
+     && ros2 lifecycle set /slam_toolbox activate | grep -q 'Transitioning successful' \
+     && limit 120 python3 "$N/room_feeder.py" 80 | tee "$N/room.out"; then ok=0; fi
+  [ $ok -eq 0 ] || { tail -12 "$N/slam.log"; }
+  grep -q 'not available' "$N/slam.log" && { echo "solver: $(grep 'not available' "$N/slam.log")"; ok=1; }
+  kill $pid 2>/dev/null; pkill -f "$PREFIX/.*async_slam_toolbox_node"; wait $pid 2>/dev/null
+  return $ok
+}
+check "slam_toolbox configures its Ceres solver, activates, and maps a synthetic corridor" slam_maps_a_room
+check "slam_toolbox async node starts (Ceres, TBB, karto) and stays up" node_stays_up /slam_toolbox slam_toolbox async_slam_toolbox_node
 check "nav2_amcl starts and stays up" node_stays_up /amcl nav2_amcl amcl
 check "nav2_costmap_2d standalone costmap node starts" node_stays_up /costmap/costmap nav2_costmap_2d nav2_costmap_2d --ros-args -r __ns:=/costmap -r __node:=costmap
 check "BehaviorTree.CPP: the Nav2 BT plugin libraries load" python3 -c "
