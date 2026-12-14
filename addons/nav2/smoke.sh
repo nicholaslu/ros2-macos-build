@@ -374,7 +374,9 @@ for pkg, lib in (('hardware_interface', 'libhardware_interface'), ('controller_i
                  ('controller_manager', 'libcontroller_manager'), ('joint_limits', 'libjoint_limits_helpers'),
                  ('realtime_tools', 'librealtime_tools'), ('control_toolbox', 'libcontrol_toolbox'),
                  ('rsl', 'librsl'), ('pal_statistics', 'libpal_statistics')):
-    ctypes.CDLL(os.path.join(get_package_prefix(pkg), 'lib', lib + '.dylib'))
+    # rsl is a plain CMake package without an ament index entry: the prefix is the one of its neighbours
+    prefix = get_package_prefix('hardware_interface' if pkg == 'rsl' else pkg)
+    ctypes.CDLL(os.path.join(prefix, 'lib', lib + '.dylib'))
 print('loaded')"
 rqt_controller_manager_loads() {
   QT_QPA_PLATFORM=offscreen rqt --standalone rqt_controller_manager.controller_manager.ControllerManager > "$N/rqt_cm.log" 2>&1 & local pid=$! ok=1
