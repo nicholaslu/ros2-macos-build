@@ -3,14 +3,15 @@
 #
 #   ci/release-notes.sh
 #
-# Takes DISTRO, UPSTREAM and ARCHIVE from the environment (the outputs of ci/meta.sh).
+# Takes DISTRO, UPSTREAM, ARCHIVE and SLUG from the environment (the outputs of ci/meta.sh).
 # The build configuration is read from the machine and the repository, so the notes
 # cannot drift from what was built.
 set -euo pipefail
 # shellcheck source=ci/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-: "${DISTRO:?}" "${UPSTREAM:?}" "${ARCHIVE:?}"
+: "${DISTRO:?}" "${UPSTREAM:?}" "${ARCHIVE:?}" "${SLUG:?}"
+release="${SLUG#"${DISTRO}"-}"   # the slug without the distro: what the add-on archives carry
 minor="$(python_minor)"
 target="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 xcode="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
@@ -61,8 +62,8 @@ Verify downloads against \`SHA256SUMS.txt\`.
 
 ## Add-ons
 
-Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-macos-$(uname -m).tar.zst\`
-(\`SHA256SUMS-<name>.txt\`). Unpack one into the directory the core is in; it adds files to the
+Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-${release}-macos-$(uname -m).tar.zst\`
+(checksums in \`SHA256SUMS-<name>-${release}.txt\`; \`${release}\` is the release's date). Unpack one into the directory the core is in; it adds files to the
 core's prefix and never replaces one. \`ros2-macos-addon list | check | remove <name>\` manages them;
 see "Add-ons" in the \`${DISTRO}\` branch's README.
 EOF

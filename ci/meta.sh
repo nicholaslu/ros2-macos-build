@@ -3,7 +3,11 @@
 # $GITHUB_OUTPUT). Derived from the tag (on a tag build) or from the repos file's
 # pin (on a branch build), so nothing is spelled out twice.
 #
-#   ci/meta.sh
+#   ci/meta.sh [--addon <name>]
+#
+# --addon also prints addon_archive: the add-on's archive name for this core, with the core's slug
+# (ros2-<distro>-<addon>-<slug without the distro>-macos-<arch>, e.g. ros2-jazzy-nav2-20260618-macos-arm64)
+# and addon_sums (SHA256SUMS-<addon>-<slug without the distro>.txt).
 #
 # Reads GITHUB_REF and GITHUB_SHA (defaults: the current branch and commit). On a tag
 # build it fails unless the tag is release-<distro>-<YYYYMMDD>[-<build>] and agrees
@@ -15,6 +19,9 @@
 set -euo pipefail
 # shellcheck source=ci/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+addon=""
+if [[ "${1:-}" == --addon ]]; then addon="${2:?usage: ci/meta.sh [--addon <name>]}"; fi
 
 pinned="$(ros2_pin)"
 if [[ -z "$pinned" ]]; then
@@ -66,3 +73,7 @@ echo "slug=${slug}"
 echo "distro=${distro}"
 echo "upstream=${upstream}"
 echo "archive=ros2-${slug}-macos-$(uname -m)"
+if [[ -n "$addon" ]]; then
+  echo "addon_archive=ros2-${distro}-${addon}-${slug#"${distro}"-}-macos-$(uname -m)"
+  echo "addon_sums=SHA256SUMS-${addon}-${slug#"${distro}"-}.txt"
+fi

@@ -61,8 +61,10 @@ clean_build_env() {
 cpu_count() { sysctl -n hw.ncpu; }
 
 # --- add-ons (addons/<name>, see README "Add-ons") ---------------------------------------
-# Archive name of an add-on for the core of this distro: ros2-jazzy-nav2-macos-arm64.
-addon_archive() { echo "ros2-$(ros2_distro)-$1-macos-$(uname -m)"; }
+# Archive name of an add-on for this build's core (the core's slug is in it): from ci/meta.sh, the one place
+# that knows the slug: ros2-jazzy-nav2-20260618-macos-arm64, ros2-jazzy-nav2-<sha7>-macos-arm64 on a branch.
+addon_archive() { "$CI_ROOT/ci/meta.sh" --addon "$1" | sed -n 's/^addon_archive=//p'; }
+addon_sums() { "$CI_ROOT/ci/meta.sh" --addon "$1" | sed -n 's/^addon_sums=//p'; }
 # Third-party prefixes of an add-on, in build order (addons/<name>/deps.txt).
 addon_deps() { grep -v -E '^[[:space:]]*(#|$)' "$CI_ROOT/addons/$1/deps.txt"; }
 # The unpacked core an add-on is built on. A path with a space, as a user may have it.

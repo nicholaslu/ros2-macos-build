@@ -151,6 +151,7 @@ jobs:
           DISTRO: ${{ steps.meta.outputs.distro }}
           UPSTREAM: ${{ steps.meta.outputs.upstream }}
           ARCHIVE: ${{ steps.meta.outputs.archive }}
+          SLUG: ${{ steps.meta.outputs.slug }}
         run: ci/release-notes.sh | tee RELEASE_NOTES.md
 
       - name: Release
@@ -183,8 +184,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ci/meta.sh | tee -a "$GITHUB_OUTPUT"
-          echo "addon_archive=$(. ci/lib.sh && addon_archive "$ADDON")" | tee -a "$GITHUB_OUTPUT"
+          ci/meta.sh --addon "$ADDON" | tee -a "$GITHUB_OUTPUT"
 
       - name: Runner
         run: |
@@ -260,7 +260,7 @@ jobs:
           name: ${{ steps.meta.outputs.addon_archive }}
           path: |
             out/${{ steps.meta.outputs.addon_archive }}.tar.zst
-            out/SHA256SUMS-nav2.txt
+            out/${{ steps.meta.outputs.addon_sums }}
           if-no-files-found: error
           compression-level: 0
 
@@ -283,7 +283,7 @@ jobs:
         with:
           files: |
             out/${{ steps.meta.outputs.addon_archive }}.tar.zst
-            out/SHA256SUMS-nav2.txt
+            out/${{ steps.meta.outputs.addon_sums }}
 
   # Only for the ROS release bot (ros-release-bot.yml on main), which commits an
   # updated repos file to bot/<tag> and starts this workflow on it. Opens the pull

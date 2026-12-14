@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package the overlay as out/<archive>.tar.zst, check it, and write out/SHA256SUMS-<addon>.txt.
+# Package the overlay as out/<archive>.tar.zst, check it, and write out/SHA256SUMS-<addon>-<slug>.txt (names from ci/meta.sh --addon).
 #
 #   ci/addon-package.sh <addon> <core archive .tar.zst>
 #
@@ -31,4 +31,5 @@ group "check_relocatable (core + add-on)"
   --forbid "$HOME" --forbid "$(brew --prefix)" --forbid "$CI_ROOT" --forbid "$ADDON_SCRATCH" \
   --forbid "${RUNNER_TEMP:-/Users/runner/work/_temp}" --forbid /opt/homebrew --forbid /usr/local/Cellar --forbid /usr/local/opt
 endgroup
-(cd out && shasum -a 256 "$name.tar.zst" > "SHA256SUMS-$addon.txt" && cat "SHA256SUMS-$addon.txt")
+sums="$(addon_sums "$addon")"
+(cd out && shasum -a 256 "$name.tar.zst" > "$sums" && cat "$sums")
