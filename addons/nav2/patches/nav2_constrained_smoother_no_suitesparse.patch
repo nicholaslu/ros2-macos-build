@@ -1,0 +1,13 @@
+diff --git a/src/ros-planning/navigation2/nav2_constrained_smoother/CMakeLists.txt b/src/ros-planning/navigation2/nav2_constrained_smoother/CMakeLists.txt
+index c68732d..342c355 100644
+--- a/src/ros-planning/navigation2/nav2_constrained_smoother/CMakeLists.txt
++++ b/src/ros-planning/navigation2/nav2_constrained_smoother/CMakeLists.txt
+@@ -13,7 +13,7 @@ find_package(nav2_util REQUIRED)
+ find_package(nav2_msgs REQUIRED)
+ find_package(nav2_costmap_2d REQUIRED)
+ find_package(pluginlib REQUIRED)
+-find_package(Ceres REQUIRED COMPONENTS SuiteSparse)
++find_package(Ceres REQUIRED)
+ 
+ set(CMAKE_CXX_STANDARD 17)
+ 

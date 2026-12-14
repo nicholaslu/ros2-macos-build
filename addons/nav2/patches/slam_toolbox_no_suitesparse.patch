@@ -1,0 +1,24 @@
+diff --git a/src/SteveMacenski/slam_toolbox/CMakeLists.txt b/src/SteveMacenski/slam_toolbox/CMakeLists.txt
+index f4afc69..17ae925 100644
+--- a/src/SteveMacenski/slam_toolbox/CMakeLists.txt
++++ b/src/SteveMacenski/slam_toolbox/CMakeLists.txt
+@@ -82,10 +82,8 @@ set(libraries
+ )
+ 
+ find_package(Eigen3 REQUIRED)
+-find_package(CHOLMOD REQUIRED)
+-find_package(CSparse REQUIRED)
+ find_package(LAPACK REQUIRED)
+-find_package(Ceres REQUIRED COMPONENTS SuiteSparse)
++find_package(Ceres REQUIRED)
+ 
+ set(CMAKE_INCLUDE_CURRENT_DIR ON)
+ add_definitions(-DQT_NO_KEYWORDS)
+@@ -93,7 +91,6 @@ find_package(Boost REQUIRED system serialization filesystem thread)
+ 
+ include_directories(include lib/karto_sdk/include
+                             ${EIGEN3_INCLUDE_DIRS}
+-                            ${CHOLMOD_INCLUDE_DIR}
+                             ${Boost_INCLUDE_DIRS}
+                             ${CERES_INCLUDES}
+ )

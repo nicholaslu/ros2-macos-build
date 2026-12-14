@@ -7,6 +7,5 @@ nanoflann
 nlohmann_json
 geographiclib
 tbb
-suitesparse
 ceres
 ompl

@@ -1,0 +1,86 @@
+diff --git a/src/SteveMacenski/slam_toolbox/solvers/ceres_solver.cpp b/src/SteveMacenski/slam_toolbox/solvers/ceres_solver.cpp
+index f48fe0d..3a25319 100644
+--- a/src/SteveMacenski/slam_toolbox/solvers/ceres_solver.cpp
++++ b/src/SteveMacenski/slam_toolbox/solvers/ceres_solver.cpp
+@@ -11,6 +11,12 @@
+ namespace solver_plugins
+ {
+ 
++// What AUTO picks when this Ceres has no SuiteSparse: Eigen's sparse Cholesky with dynamic
++// sparsity (upstream's setting). On the Cartographer 2D backpack bag (b0-2014-07-11-10-58-16) its
++// loop-closure solves took 3.7 ms on average against 5.0 ms for ACCELERATE_SPARSE (which cannot do
++// dynamic sparsity); both give the same floor plan. ceres_sparse_library: ACCELERATE_SPARSE selects the other.
++#define MACOS_DEFAULT_SPARSE_LIBRARY ceres::EIGEN_SPARSE
++
+ /*****************************************************************************/
+ CeresSolver::CeresSolver()
+ : nodes_(new std::unordered_map<int, Eigen::Vector3d>()),
+@@ -71,6 +77,29 @@ void CeresSolver::Configure(rclcpp_lifecycle::LifecycleNode::SharedPtr node)
+   }
+   mode = node->get_parameter("mode").as_string();
+ 
++  // The sparse linear algebra library. Upstream always asks for SuiteSparse; a Ceres built
++  // without it (macOS: no GPL code is shipped) would reject that. AUTO (the default) takes
++  // SuiteSparse if this Ceres has it, else the library below; a parameter set by the user wins.
++  std::string sparse_library, dynamic_sparsity;
++  bool use_dynamic_sparsity = true;
++  if (!node->has_parameter("ceres_sparse_library")) {
++    node->declare_parameter(
++      "ceres_sparse_library", rclcpp::ParameterValue(std::string("AUTO")));
++  }
++  sparse_library = node->get_parameter("ceres_sparse_library").as_string();
++  // "AUTO", or true / false (a YAML boolean or a string).
++  if (!node->has_parameter("ceres_dynamic_sparsity")) {
++    rcl_interfaces::msg::ParameterDescriptor descriptor;
++    descriptor.dynamic_typing = true;
++    node->declare_parameter(
++      "ceres_dynamic_sparsity", rclcpp::ParameterValue(std::string("AUTO")), descriptor);
++  }
++  {
++    const rclcpp::Parameter p = node->get_parameter("ceres_dynamic_sparsity");
++    dynamic_sparsity = p.get_type() == rclcpp::ParameterType::PARAMETER_BOOL ?
++      (p.as_bool() ? "true" : "false") : p.value_to_string();
++  }
++
+   debug_logging_ = node->get_parameter("debug_logging").as_bool();
+ 
+   corrections_.clear();
+@@ -159,7 +188,28 @@ void CeresSolver::Configure(rclcpp_lifecycle::LifecycleNode::SharedPtr node)
+   options_.gradient_tolerance = 1e-6;
+   options_.parameter_tolerance = 1e-3;
+ 
+-  options_.sparse_linear_algebra_library_type = ceres::SUITE_SPARSE;
++  {
++    ceres::SparseLinearAlgebraLibraryType library = ceres::SUITE_SPARSE;
++    if (sparse_library == "ACCELERATE_SPARSE") {
++      library = ceres::ACCELERATE_SPARSE;
++    } else if (sparse_library == "EIGEN_SPARSE") {
++      library = ceres::EIGEN_SPARSE;
++    } else if (sparse_library == "SUITE_SPARSE") {
++      library = ceres::SUITE_SPARSE;
++    } else if (!ceres::IsSparseLinearAlgebraLibraryTypeAvailable(ceres::SUITE_SPARSE)) {
++      library = MACOS_DEFAULT_SPARSE_LIBRARY;
++    }
++    if (!ceres::IsSparseLinearAlgebraLibraryTypeAvailable(library)) {
++      RCLCPP_WARN(
++        node->get_logger(),
++        "CeresSolver: sparse library %s is not available in this Ceres.", sparse_library.c_str());
++    }
++    options_.sparse_linear_algebra_library_type = library;
++    // Dynamic sparsity (upstream: always with SPARSE_NORMAL_CHOLESKY) is not supported by
++    // ACCELERATE_SPARSE, which Ceres' Solver::Options::IsValid() rejects.
++    use_dynamic_sparsity = dynamic_sparsity == "true" ||
++      (dynamic_sparsity != "false" && library != ceres::ACCELERATE_SPARSE);
++  }
+   options_.max_num_consecutive_invalid_steps = 3;
+   options_.max_consecutive_nonmonotonic_steps =
+     options_.max_num_consecutive_invalid_steps;
+@@ -177,7 +227,7 @@ void CeresSolver::Configure(rclcpp_lifecycle::LifecycleNode::SharedPtr node)
+   options_.max_lm_diagonal = 1e32;
+ 
+   if (options_.linear_solver_type == ceres::SPARSE_NORMAL_CHOLESKY) {
+-    options_.dynamic_sparsity = true;
++    options_.dynamic_sparsity = use_dynamic_sparsity;
+   }
+ 
+   if (mode == std::string("localization")) {
