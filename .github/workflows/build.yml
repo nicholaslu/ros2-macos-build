@@ -175,6 +175,8 @@ jobs:
     timeout-minutes: 350
     env:
       ADDON: nav2
+      # Into run: steps through the environment, never interpolated into the script.
+      CORE_ARCHIVE: ${{ needs.build.outputs.archive }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -204,7 +206,7 @@ jobs:
           path: out
 
       - name: Unpack the core
-        run: ci/addon-core.sh "out/${{ needs.build.outputs.archive }}.tar.zst"
+        run: ci/addon-core.sh "out/$CORE_ARCHIVE.tar.zst"
 
       - name: Cache key for the add-on's .deps
         id: key
@@ -239,7 +241,7 @@ jobs:
         run: ci/addon-workspace.sh "$ADDON"
 
       - name: Package
-        run: ci/addon-package.sh "$ADDON" "out/${{ needs.build.outputs.archive }}.tar.zst"
+        run: ci/addon-package.sh "$ADDON" "out/$CORE_ARCHIVE.tar.zst"
 
       # Both archives unpacked into one directory with a space in its name, a fresh venv,
       # the core's checks and the add-on's, under the same sandbox.
@@ -249,9 +251,9 @@ jobs:
           SMOKE_LOG_DIR: smoke-logs
         run: |
           if [ "$GUI" = true ]; then
-            ci/addon-smoke.sh "$ADDON" "out/${{ needs.build.outputs.archive }}.tar.zst" --gui
+            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.zst" --gui
           else
-            ci/addon-smoke.sh "$ADDON" "out/${{ needs.build.outputs.archive }}.tar.zst"
+            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.zst"
           fi
 
       - name: Upload artifact

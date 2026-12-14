@@ -1,12 +1,13 @@
 # Warn when an add-on unpacked into this prefix was built for another core (it is then not
 # safe to use: libraries and headers may differ). `ros2-macos-addon list` says which.
+# Sourced by bash, zsh and sh: no glob (zsh fails on one that matches nothing).
 _ros2_macos_prefix="${AMENT_CURRENT_PREFIX:-${COLCON_CURRENT_PREFIX:-}}"
-for _ros2_macos_core in "$_ros2_macos_prefix"/share/ros2_macos_addons/*.core; do
-  [ -e "$_ros2_macos_core" ] || break
-  _ros2_macos_have="$(sed -n 's/^core_files_sha256=//p' "$_ros2_macos_core" | head -1)"
+if [ -d "$_ros2_macos_prefix/share/ros2_macos_addons" ]; then
   _ros2_macos_want="$(sed -n 's/^files_sha256=//p' "$_ros2_macos_prefix/share/ros2_macos_runtime/core.info" 2>/dev/null | head -1)"
-  if [ "$_ros2_macos_have" != "$_ros2_macos_want" ]; then
-    echo "warning: add-on $(basename "$_ros2_macos_core" .core) in $_ros2_macos_prefix was built for another core than this one; see: ros2-macos-addon list" >&2
-  fi
-done
-unset _ros2_macos_prefix _ros2_macos_core _ros2_macos_have _ros2_macos_want
+  find "$_ros2_macos_prefix/share/ros2_macos_addons" -maxdepth 1 -name '*.core' | while IFS= read -r _ros2_macos_core; do
+    if [ "$(sed -n 's/^core_files_sha256=//p' "$_ros2_macos_core" | head -1)" != "$_ros2_macos_want" ]; then
+      echo "warning: add-on $(basename "$_ros2_macos_core" .core) in $_ros2_macos_prefix was built for another core than this one; see: ros2-macos-addon list" >&2
+    fi
+  done
+fi
+unset _ros2_macos_prefix _ros2_macos_want
