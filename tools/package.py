@@ -14,12 +14,18 @@ Copies the install into <output dir>, then:
      all @loader_path-relative. Nothing then depends on DYLD_LIBRARY_PATH or on
      the path the prefix was built or unpacked at;
   3. re-signs what it changed (ad hoc; arm64 refuses unsigned code);
-  4. points Python shebangs at `/usr/bin/env python3`.
+  4. points Python shebangs at `/usr/bin/env python3`;
+  5. fails unless every third-party prefix it adds (opt/<name> from --dep and --path-dep, and
+     the PySide2 packages, whose texts come from --licenses) carries its licence texts and the
+     INFO file (version and licence) that deps/*/build.sh writes next to them, and writes
+     THIRD_PARTY_LICENSES.md at the top of the prefix from what it found. The *_vendor packages
+     the ROS build installs into opt/ are listed there too, with the licence files they have.
 
 Run tools/check_relocatable.py on the result.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -61,6 +67,38 @@ def log(*args):
     print(*args, flush=True)
 
 
+def write_third_party(out, name, rows, vendors):
+    """THIRD_PARTY_LICENSES.md: what the prefix ships from other projects and where the texts are."""
+    lines = [
+        f"# Third-party licences of {name}", "",
+        "This archive is ROS 2 built for macOS together with the libraries below, which are not part of ROS.",
+        "Their licence texts are in the paths given (relative to this directory); the version and the",
+        "licence identifier were recorded when each library was built (`deps/<name>/build.sh`).",
+        "Where a project offers a choice of licences or has several, the entry says so; the files are the",
+        "authority. The ROS packages' own licences are in their `package.xml`",
+        "(`share/<package>/package.xml`, element `license`).", "",
+        "| Library | Version | Licence | Texts |", "|---|---|---|---|",
+    ]
+    for lib, version, licence, where, count in rows:
+        lines.append(f"| {lib} | {version} | {licence} | `{where}` ({count} files) |")
+    lines += ["",
+              "PySide2 and shiboken2 are the Python packages in `lib/python*/site-packages`; Qt, PySide2 and the",
+              "libraries under LGPL are shared libraries here (`opt/qt5`, `libpyside2`, `libshiboken2`).",
+              "Replace them by your own builds of the same sources to use a modified version.", ""]
+    if vendors:
+        lines += ["## Libraries built inside the ROS workspace (`*_vendor` packages)", "",
+                  "These install the library they vendor into `opt/<package>`. Whatever licence files that",
+                  "install contains are listed; `none` means the vendor package does not ship the upstream",
+                  "text (the package's `package.xml` names its licence and, for most, the upstream's).", "",
+                  "| Package | Licence files |", "|---|---|"]
+        for vname, found in vendors:
+            shown = ", ".join(f"`{f}`" for f in found[:6]) + (f" and {len(found) - 6} more" if len(found) > 6 else "")
+            lines.append(f"| {vname} | {shown or 'none'} |")
+        lines.append("")
+    with open(os.path.join(out, "THIRD_PARTY_LICENSES.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
 def framework_root(path):
     """('/x/QtCore.framework', 'QtCore.framework/Versions/5/QtCore') or None."""
     marker = ".framework/"
@@ -81,6 +119,7 @@ class Packager:
         self.errors = []
         # Build-machine prefixes and where they are in out/, for fix_build_paths.
         self.path_map = [(self.src, self.out)]
+        self.deps = []          # third-party prefixes added as opt/<name>
 
     # -- staging -----------------------------------------------------------
 
@@ -109,6 +148,13 @@ class Packager:
             for path in macho.walk_machos(target):
                 self.origin[path] = src + path[len(target):]
 
+    def add_licenses(self, name, src):
+        """Copy <src> (a directory of licence texts) to share/licenses/<name>."""
+        if not os.path.isdir(src):
+            self.errors.append(f"licence texts for {name}: {src} is not a directory")
+            return
+        shutil.copytree(src, os.path.join(self.out, "share", "licenses", name), symlinks=True)
+
     def add_dep(self, name, prefix, on_path=False):
         """Ship a third-party prefix (deps/<name>/build.sh) whole as opt/<name>.
 
@@ -120,6 +166,7 @@ class Packager:
         not by default, so e.g. OpenSSL's and Qt's tools do not shadow the user's.
         """
         prefix = os.path.realpath(prefix)
+        self.deps.append(name)
         target = os.path.join(self.out, "opt", name)
         self.path_map.append((prefix, target))
         log(f"adding {name} from {prefix}")
@@ -154,6 +201,62 @@ class Packager:
             for path in macho.walk_machos(target):
                 self.origin[path] = src + path[len(target):]
         log(f"added Qt plugins from {qt_prefix}/plugins")
+
+    # -- licences -----------------------------------------------------------
+
+    @staticmethod
+    def read_info(directory):
+        """{'version': ..., 'license': ...} from <directory>/INFO, or {}."""
+        info = {}
+        try:
+            with open(os.path.join(directory, "INFO"), encoding="utf-8") as f:
+                for line in f:
+                    key, _, value = line.partition(":")
+                    if value:
+                        info[key.strip()] = value.strip()
+        except OSError:
+            pass
+        return info
+
+    def license_dirs(self, name, python_package):
+        """The directories holding a library's texts: opt/<name>/share/licenses/* or share/licenses/<name>."""
+        if python_package:
+            return [os.path.join(self.out, "share", "licenses", name)]
+        base = os.path.join(self.out, "opt", name, "share", "licenses")
+        return [os.path.join(base, d) for d in sorted(os.listdir(base))] if os.path.isdir(base) else []
+
+    def check_licenses(self, python_licenses):
+        """Fail for a shipped library without licence texts or INFO; write THIRD_PARTY_LICENSES.md."""
+        rows = []   # (name, version, licence, directory relative to the prefix, number of files)
+        libs = [(n, False) for n in sorted(self.deps)] + [(n, True) for n in python_licenses]
+        for name, python_package in libs:
+            dirs = [d for d in self.license_dirs(name, python_package) if os.path.isdir(d)]
+            texts = [f for d in dirs for f in os.listdir(d) if f != "INFO"]
+            where = f"share/licenses/{name}" if python_package else f"opt/{name}/share/licenses"
+            if not texts:
+                self.errors.append(f"no licence texts ({where}/) for {name}")
+                continue
+            info = next((i for i in (self.read_info(d) for d in dirs) if i), {})
+            if not info.get("license"):
+                self.errors.append(f"{where}/INFO for {name} lacks 'license:' (deps/licenses.sh: license_info)")
+                continue
+            rows.append((name, info.get("version", "unknown"), info["license"], where + "/", len(texts)))
+        # The ROS vendor packages (ament_vendor) install the library they build into opt/<pkg>.
+        vendors = []
+        opt = os.path.join(self.out, "opt")
+        for name in sorted(os.listdir(opt)) if os.path.isdir(opt) else []:
+            if name in self.deps or name == "bundled" or not os.path.isdir(os.path.join(opt, name)):
+                continue
+            found = []
+            for d, subdirs, files in os.walk(os.path.join(opt, name)):
+                subdirs[:] = [s for s in subdirs if s not in ("include", "lib", "bin")]
+                found += [os.path.relpath(os.path.join(d, f), self.out) for f in sorted(files)
+                          if re.match(r"(?i)(licen[cs]e|copying|notice|copyright)", f)]
+            vendors.append((name, found))
+        write_third_party(self.out, os.path.basename(self.out), rows, vendors)
+        none = [n for n, found in vendors if not found]
+        log(f"licence texts: {len(rows)} libraries, {len(vendors) - len(none)} of {len(vendors)} vendor"
+            " packages ship their own" + (f"; none for {', '.join(none)}" if none else ""))
 
     # -- dependency resolution ---------------------------------------------
 
@@ -447,6 +550,9 @@ def main():
     ap.add_argument("--build-python", help="interpreter the workspace was built with")
     ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX",
                     help="third-party prefix to ship as opt/NAME (repeatable)")
+    ap.add_argument("--licenses", action="append", default=[], metavar="NAME=DIR",
+                    help="licence texts (DIR, with an INFO file) to ship as share/licenses/NAME (repeatable);"
+                         " the PySide2 packages need pyside2=...")
     ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX",
                     help="like --dep, and opt/NAME/bin goes on PATH (repeatable)")
     a = ap.parse_args()
@@ -459,6 +565,9 @@ def main():
     for spec in a.path_dep:
         name, _, prefix = spec.partition("=")
         p.add_dep(name, prefix, on_path=True)
+    for spec in a.licenses:
+        name, _, src = spec.partition("=")
+        p.add_licenses(name, src)
     if a.qt_prefix:
         p.add_qt_plugins(a.qt_prefix)
     p.relocate()
@@ -466,6 +575,8 @@ def main():
     p.fix_shebangs()
     p.fix_build_paths()
     p.add_overlay_rpath_hook()
+    # The PySide2 packages are shipped from --python-site: their texts must come with them.
+    p.check_licenses(["pyside2"] if a.python_site else [])
     if a.build_python:
         p.fix_setup_python(a.build_python)
     if p.errors:

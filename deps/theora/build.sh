@@ -36,3 +36,5 @@ for lib in "$prefix"/lib/lib*.dylib; do
 done
 rm -f "$prefix"/lib/*.la
 make_relocatable "$prefix"
+install_licenses "$prefix" theora "$src/COPYING" "$src/LICENSE" "$src/AUTHORS"   # BSD-3-Clause (Xiph.Org)
+license_info "$prefix" theora 1.1.1 BSD-3-Clause

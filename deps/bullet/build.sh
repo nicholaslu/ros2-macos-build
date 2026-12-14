@@ -16,3 +16,5 @@ cmake_install "$DEPS/src/bullet" "$DEPS/bullet" \
   -DBUILD_HACD_EXTRA=OFF -DBUILD_OBJ2SDF_EXTRA=OFF -DBUILD_SERIALIZE_EXTRA=OFF \
   -DBUILD_CONVEX_DECOMPOSITION_EXTRA=OFF -DBUILD_INVERSE_DYNAMIC_EXTRA=OFF \
   -DUSE_GRAPHICAL_BENCHMARK=OFF -DCMAKE_INSTALL_RPATH=@loader_path
+install_licenses "$DEPS/bullet" bullet "$DEPS/src/bullet/LICENSE.txt"   # zlib licence
+license_info "$DEPS/bullet" bullet 3.24 Zlib

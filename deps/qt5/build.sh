@@ -68,4 +68,22 @@ done
 find "$PREFIX" \( -name "*.la" -o -name "*.prl" \) -delete
 rm -rf "$BUILD"
 make_relocatable "$PREFIX"
+
+# Licence texts. Qt 5.15 is offered under LGPL-3.0, GPL-2.0 and GPL-3.0 (the LGPL text refers to the
+# GPL-3 one, so both ship; LICENSE.GPL3-EXCEPT is the Qt GPL exception); not the commercial agreement
+# or the documentation licence. Then, for the third-party code bundled in qtbase that is compiled on
+# macOS with the -qt-* options above (and the other bundled code that is always built), the licence
+# files and qt_attribution.json (which names the project, version, licence and copyright holder) of
+# each directory of src/3rdparty.
+for m in qtbase qtsvg qttools; do
+  install_licenses "$PREFIX" qt5 "$SRC/$m"/LICENSE.{LGPL3,GPL3,GPL2,GPL3-EXCEPT}
+done
+install_licenses_in "$PREFIX" qt5 "$SRC/qtsvg/src/svg"
+third=()
+for d in double-conversion easing forkfd freebsd freetype harfbuzz-ng icc libjpeg libpng md4 md4c md5 pcre2 \
+    rfc6234 sha1 sha3 sqlite tinycbor zlib; do
+  third+=("$SRC/qtbase/src/3rdparty/$d")
+done
+install_licenses_in "$PREFIX" qt5 "${third[@]}"
+license_info "$PREFIX" qt5 "$VER" "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (Qt; bundled third-party code: its own licences, see qt_attribution.json)"
 "$QMAKE" -query QT_VERSION

@@ -46,11 +46,31 @@ Ubuntu 24.04 where possible:
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
 | Qt | 5.15.19 | qtbase, qtsvg, QtUiTools; AGL removed from the mkspec (gone from the macOS 27 SDK) |
 | PySide2 | 5.15.16 | see below |
-| Boost headers | 1.74.0 | only what `boost/circular_buffer.hpp` (`filters`) and `boost/format.hpp` (`image_view`) include (`opt/boost`, 5 MB); nothing links Boost. `deps/boost/build.sh` compiles a test program against the subset. Licence BSL-1.0 in `opt/boost/share/boost` |
+| Boost headers | 1.74.0 | only what `boost/circular_buffer.hpp` (`filters`) and `boost/format.hpp` (`image_view`) include (`opt/boost`, 5 MB); nothing links Boost. `deps/boost/build.sh` compiles a test program against the subset. Licence BSL-1.0 in `opt/boost/share/licenses/boost` |
 | SDL2 | 2.0.20 | for `joy`. The version `sdl2_vendor` would download in the middle of the colcon build and keep in its install space; built here instead, so `sdl2_vendor` finds it and installs nothing (`colcon.meta`), as on Ubuntu. Its `-Werror=declaration-after-statement` is turned off (current clang rejects the Cocoa sources) and `sdl2-config` (a script with the prefix in it) is not installed |
 | libogg, libtheora | 1.3.5, 1.1.1 | for `theora_image_transport`. libtheora is autotools only, with a 2009 `config.guess`; `libtheoraenc` is linked against `libtheoradec` (Mach-O wants its symbols) |
-| Icon themes | Yaru 22.04.5, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL texts in `opt/icons/share/common-licenses` |
-| Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-1.0, `opt/graphviz/share/graphviz/COPYING` |
+| Icon themes | Yaru 22.04.5, Humanity 0.6.16, Adwaita 41 | from the Ubuntu archive, as `opt/icons`: macOS has no icon theme, and rqt's buttons for names Tango lacks would be blank. Licences: each theme's `COPYRIGHT`, with the GPL/LGPL/GFDL/CC texts in `opt/icons/share/common-licenses` (also in `opt/icons/share/licenses/icons`) |
+| Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-2.0, `opt/graphviz/share/licenses/graphviz/` |
+
+### Licences of the third-party libraries
+
+The archive carries the licence texts of every library it ships from other projects, so a binary
+release satisfies their conditions (Qt and PySide2 are LGPL-3.0: the texts, and the fact that they are
+shared libraries one can replace, are part of that):
+
+- `THIRD_PARTY_LICENSES.md` at the top of the prefix lists them: library, version, licence identifier,
+  and the directory of its texts. `tools/package.py` writes it from what it ships.
+- Each `opt/<name>` has its texts in `opt/<name>/share/licenses/<name>/` (the licence files of the
+  project, plus those of the third-party code built into it: Qt's `src/3rdparty` libraries with their
+  `qt_attribution.json`, OpenCV's libpng, libjpeg-turbo, libtiff, libwebp, ...). PySide2 and shiboken2
+  (the Python packages in `site-packages`) have theirs in `share/licenses/pyside2/`.
+- `deps/<name>/build.sh` installs them (`install_licenses`, `deps/licenses.sh`, the same helper the
+  add-ons use) and records the version and licence in `share/licenses/<name>/INFO`.
+  `tools/package.py` **fails** if a shipped prefix has no texts or no `INFO`, as `tools/package_addon.py`
+  does for add-ons; the smoke test checks the result in the unpacked archive.
+- The ROS packages' own licences are in their `package.xml` (`share/<package>/package.xml`). The
+  `*_vendor` packages that build a library inside the workspace install it into `opt/<package>`;
+  `THIRD_PARTY_LICENSES.md` lists the licence files each of those has, and which has none.
 
 CMake's `Platform/Darwin.cmake` adds `/opt/homebrew` to the system search path on
 arm64, so a missing optional dependency silently resolves to a Homebrew formula.

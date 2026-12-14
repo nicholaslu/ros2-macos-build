@@ -7,3 +7,5 @@ tgz="$(fetch https://github.com/leethomason/tinyxml2/archive/refs/tags/10.0.0.ta
 unpack "$tgz" "$DEPS/src/tinyxml2"
 cmake_install "$DEPS/src/tinyxml2" "$DEPS/tinyxml2" \
   -DBUILD_SHARED_LIBS=ON -Dtinyxml2_BUILD_TESTING=OFF
+install_licenses "$DEPS/tinyxml2" tinyxml2 "$DEPS/src/tinyxml2/LICENSE.txt"   # zlib licence
+license_info "$DEPS/tinyxml2" tinyxml2 10.0.0 Zlib

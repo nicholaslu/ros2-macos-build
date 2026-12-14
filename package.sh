@@ -19,8 +19,10 @@ for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
 # Graphviz: the dot program rqt_graph runs, put on PATH (deps/graphviz).
 dep_args+=(--path-dep "graphviz=$ROOT/.deps/graphviz")
 
+# The licence texts of PySide2 and shiboken2 (deps/pyside2/build.sh); the other prefixes carry theirs.
 "$PY" "$ROOT/tools/package.py" "$ROOT/ws/install" "$OUT" \
   --python-site "$SITE" --build-python "$PY" \
+  --licenses "pyside2=$ROOT/.deps/pyside2/share/licenses/pyside2" \
   "${dep_args[@]}"
 "$PY" "$ROOT/tools/check_relocatable.py" "$OUT" \
   --forbid "$HOME" --forbid "$(brew --prefix)"

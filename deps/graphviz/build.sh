@@ -32,9 +32,11 @@ cd "$build"
 make -j"$JOBS" -C lib
 make -j"$JOBS" -C plugin
 make -j"$JOBS" -C cmd/dot dot_static
-mkdir -p "$prefix/bin" "$prefix/share/graphviz"
+mkdir -p "$prefix/bin"
 install -m 755 cmd/dot/dot_static "$prefix/bin/dot"
-cp "$src/COPYING" "$prefix/share/graphviz/COPYING"   # EPL-1.0
+# EPL-2.0 (COPYING; an earlier README said EPL-1.0), and lib/rbtree, the one third-party library linked into dot.
+install_licenses "$prefix" graphviz "$src/COPYING" "$src/lib/rbtree/LICENSE"
+license_info "$prefix" graphviz 16.1.3 EPL-2.0
 cd "$ROOT" && rm -rf "$build"
 
 # The executable must not depend on anything outside the system.

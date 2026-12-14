@@ -117,6 +117,22 @@ check() {  # check <name> <command...>   (an external command is stopped after $
 check "no Homebrew/build paths readable" bash -c "! head -c1 $BREW/bin/brew >/dev/null 2>&1"
 check "rclpy node" python3 -c "import rclpy; rclpy.init(); n=rclpy.create_node('smoke'); print(n.get_name()); rclpy.shutdown()"
 check "ros2 pkg list" bash -c "test \$(ros2 pkg list | wc -l) -gt 200"
+# Licence texts (tools/package.py): THIRD_PARTY_LICENSES.md lists every third-party library with the
+# directory of its texts, and each directory has files; Qt's LGPL text and PySide2's are among them.
+check "licence texts of the third-party libraries (THIRD_PARTY_LICENSES.md)" python3 -c '
+import os, re
+p = os.environ["PREFIX"]
+text = open(p + "/THIRD_PARTY_LICENSES.md").read().split("\n## ")[0]
+rows = re.findall(r"^\| (\S+) \| .* \| `([^`]+)` \(\d+ files\) \|$", text, re.M)
+names = [n for n, _ in rows]
+assert {"qt5", "pyside2", "opencv", "openssl", "boost"} <= set(names), names
+for name, path in rows:
+    files = [f for _, _, fs in os.walk(os.path.join(p, path)) for f in fs if f != "INFO"]
+    assert files, "no licence texts for " + name
+q = [f for _, _, fs in os.walk(p + "/opt/qt5/share/licenses") for f in fs]
+assert any("LGPL3" in f for f in q), q
+print(len(rows), "libraries with licence texts")
+'
 
 ros2 run demo_nodes_cpp talker > talker.log 2>&1 & tp=$!
 check "C++ talker -> topic echo" limit 20 ros2 topic echo --once /chatter std_msgs/msg/String

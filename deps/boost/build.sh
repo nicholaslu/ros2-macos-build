@@ -13,7 +13,7 @@ tbz="$(fetch https://archives.boost.io/release/$VERSION/source/boost_${VERSION//
   83bfc1507731a0906e387fc28b7ef5417d591429e51e788417fe9ff025e116b1)"
 src="$DEPS/src/boost" prefix="$DEPS/boost"
 unpack "$tbz" "$src"
-rm -rf "$prefix" && mkdir -p "$prefix/include" "$prefix/share/boost"
+rm -rf "$prefix" && mkdir -p "$prefix/include" "$prefix/share/licenses/boost"
 python3 - "$src" "$prefix" <<'PY'
 import os, re, shutil, sys
 src, prefix = sys.argv[1:]
@@ -30,9 +30,10 @@ while todo:
     os.makedirs(os.path.dirname(os.path.join(prefix, "include", h)), exist_ok=True)
     shutil.copy(path, os.path.join(prefix, "include", h))
     todo += pat.findall(open(path, encoding="utf-8", errors="replace").read())
-shutil.copy(os.path.join(src, "LICENSE_1_0.txt"), os.path.join(prefix, "share/boost/LICENSE_1_0.txt"))
+shutil.copy(os.path.join(src, "LICENSE_1_0.txt"), os.path.join(prefix, "share/licenses/boost/LICENSE_1_0.txt"))
 print(f"boost: {len(seen)} headers")
 PY
+license_info "$prefix" boost "$VERSION" BSL-1.0
 cat > "$DEPS/boost-check.cpp" <<'CPP'
 #include <boost/circular_buffer.hpp>
 #include <boost/format.hpp>
