@@ -189,7 +189,8 @@ cp "$OUT/share/common-licenses/GPL-3" "$OUT/share/common-licenses/GPL"
 # themes' COPYRIGHT files (their packages' copyright files: who wrote what, under which licence) and the texts.
 install_licenses "$OUT" icons "$OUT"/share/icons/{Yaru,Humanity,rqtFallback}/COPYRIGHT \
   "$OUT"/share/common-licenses/{GFDL-1.2,GPL-2,GPL-3,LGPL-2.1,LGPL-3,CC-BY-SA-4.0,CC-BY-SA-3.0,CC-BY-3.0}
-license_info "$OUT" icons "Yaru 24.04.2 / 22.04.5, Humanity 0.6.16, Adwaita 41" \
+yaru_ver="${yaru_url##*icon_}"; yaru_ver="${yaru_ver%%_*}"; yaru_ver="${yaru_ver%%-*}"
+license_info "$OUT" icons "Yaru $yaru_ver, Humanity 0.6.16, Adwaita 41" \
   "mixed: CC-BY-SA, GPL-3.0-or-later, LGPL, GFDL, CC-BY per theme and file (the COPYRIGHT of each theme)"
 make_relocatable "$OUT"
 echo "icons: $(du -sh "$OUT" | cut -f1) in $OUT"

@@ -64,10 +64,8 @@ shared libraries one can replace, are part of that):
   project, plus those of the third-party code built into it: Qt's `src/3rdparty` libraries with their
   `qt_attribution.json`, OpenCV's libpng, libjpeg-turbo, libtiff, libwebp, ...). PySide2 and shiboken2
   (the Python packages in `site-packages`) have theirs in `share/licenses/pyside2/`.
-- `deps/<name>/build.sh` installs them (`install_licenses`, `deps/licenses.sh`, the same helper the
-  add-ons use) and records the version and licence in `share/licenses/<name>/INFO`.
-  `tools/package.py` **fails** if a shipped prefix has no texts or no `INFO`, as `tools/package_addon.py`
-  does for add-ons; the smoke test checks the result in the unpacked archive.
+- `deps/<name>/build.sh` installs them (`install_licenses`, `deps/licenses.sh`) and records the version and licence in `share/licenses/<name>/INFO`.
+  `tools/package.py` **fails** if a shipped prefix has no texts or no `INFO`; the smoke test checks the result in the unpacked archive.
 - The ROS packages' own licences are in their `package.xml` (`share/<package>/package.xml`). The
   `*_vendor` packages that build a library inside the workspace install it into `opt/<package>`;
   `THIRD_PARTY_LICENSES.md` lists the licence files each of those has, and which has none.
