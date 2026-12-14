@@ -97,6 +97,17 @@ INSTALL="$(ls -d "$SRC"/pyside3_install/py*-release)"
 # CMake prefix for qt_gui_cpp (Shiboken2/PySide2 config, headers, generator).
 rm -rf "$PREFIX" && mkdir -p "$PREFIX"
 cp -R "$INSTALL/bin" "$INSTALL/include" "$INSTALL/lib" "$INSTALL/share" "$PREFIX/"
+
+# The licence texts of PySide2 and shiboken2 (libshiboken, the shiboken2 module): tools/package.py puts
+# them in the archive as share/licenses/pyside2/. The upstream source offers LGPL-3.0 / GPL-2.0 / GPL-3.0
+# (the Qt Company's GPL exception text is part of the GPL-3 file) and has COPYING files for libpyside
+# and libshiboken; Debian's copyright file lists the licence of every file, bundled code included.
+source "$ROOT/deps/licenses.sh"
+install_licenses "$PREFIX" pyside2 "LICENSE.LGPLv3=$SRC/LICENSE.LGPLv3" "LICENSE.GPLv3=$SRC/LICENSE.GPLv3" \
+  "LICENSE.GPLv3-EXCEPT=$SRC/LICENSE.GPLv3-EXCEPT" "LICENSE.GPL2=$SRC/LICENSE.GPL2" \
+  "pyside2-COPYING=$SRC/sources/pyside2/COPYING" "shiboken2-COPYING.libshiboken=$SRC/sources/shiboken2/COPYING.libshiboken" \
+  "debian-copyright=$WORK/debian/copyright"
+license_info "$PREFIX" pyside2 "$VERSION" "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (libpyside2, libshiboken2: COPYING, LGPL-2.1; bundled code: debian-copyright)"
 # (lib/pythonX.Y stays: Shiboken2Config checks that its module directory exists.)
 # setup.py may record its build tree in the exported targets; keep them relocatable.
 grep -rl "$INSTALL" "$PREFIX/lib/cmake" | while read -r f; do

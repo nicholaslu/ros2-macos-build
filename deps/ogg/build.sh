@@ -7,3 +7,5 @@ txz="$(fetch https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.xz \
 unpack "$txz" "$DEPS/src/ogg"
 cmake_install "$DEPS/src/ogg" "$DEPS/ogg" -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF \
   -DINSTALL_DOCS=OFF -DINSTALL_PKG_CONFIG_MODULE=ON -DINSTALL_CMAKE_PACKAGE_MODULE=ON
+install_licenses "$DEPS/ogg" ogg "$DEPS/src/ogg/COPYING"   # BSD-3-Clause
+license_info "$DEPS/ogg" ogg 1.3.5 BSD-3-Clause

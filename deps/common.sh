@@ -21,6 +21,8 @@ SDKROOT="$(xcrun --show-sdk-path)"
 export SDKROOT
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 export CMAKE_TOOLCHAIN_FILE="$ROOT/deps/no-homebrew.cmake"
+# install_licenses, install_licenses_in, license_info: the licence texts of every prefix.
+source "$ROOT/deps/licenses.sh"
 JOBS="${PARALLEL_WORKERS:-$(sysctl -n hw.ncpu)}"
 ARCH="$(uname -m)"
 

@@ -14,3 +14,10 @@ unpack "$tgz" "$DEPS/src/sdl2"
 cmake_install "$DEPS/src/sdl2" "$DEPS/sdl2" \
   -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF -DSDL_TESTS=OFF -DSDL_INSTALL_TESTS=OFF \
   -DSDL_AUDIO=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF
+# SDL's zlib licence, and those of the code it carries that is built into joystick and video support:
+# HIDAPI (BSD or the original HIDAPI licence; its GPL-3 text is not shipped, the BSD one is chosen)
+# and the yuv2rgb converters.
+install_licenses "$DEPS/sdl2" sdl2 "$DEPS/src/sdl2/LICENSE.txt" "$DEPS/src/sdl2/src/hidapi/LICENSE.txt" \
+  "$DEPS/src/sdl2/src/hidapi/LICENSE-bsd.txt" "$DEPS/src/sdl2/src/hidapi/LICENSE-orig.txt" \
+  "$DEPS/src/sdl2/src/video/yuv2rgb/LICENSE"
+license_info "$DEPS/sdl2" sdl2 2.30.0 "Zlib (HIDAPI: BSD-3-Clause or the original HIDAPI licence)"

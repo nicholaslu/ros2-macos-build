@@ -40,7 +40,8 @@ for lib in "$prefix"/lib/libboost_*.dylib; do
   codesign --force --sign - "$lib" > /dev/null 2>&1
 done
 mkdir -p "$prefix/share/licenses/boost"
-cp "$src/LICENSE_1_0.txt" "$prefix/share/licenses/boost/"   # Boost Software License 1.0
+cp "$src/LICENSE_1_0.txt" "$prefix/share/licenses/boost/"
+license_info "$prefix" boost "$VERSION" BSL-1.0
 make_relocatable "$prefix"
 
 # Prove it: a program using a header-only library and three compiled ones, built against
