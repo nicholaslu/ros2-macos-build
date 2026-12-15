@@ -250,8 +250,9 @@ class Packager:
             found = []
             for d, subdirs, files in os.walk(os.path.join(opt, name)):
                 subdirs[:] = [s for s in subdirs if s not in ("include", "lib", "bin")]
+                in_licenses = os.sep + os.path.join("share", "licenses") in d
                 found += [os.path.relpath(os.path.join(d, f), self.out) for f in sorted(files)
-                          if re.match(r"(?i)(licen[cs]e|copying|notice|copyright)", f)]
+                          if in_licenses or re.match(r"(?i)(licen[cs]e|copying|notice|copyright)", f)]
             vendors.append((name, found))
         write_third_party(self.out, os.path.basename(self.out), rows, vendors)
         none = [n for n, found in vendors if not found]
