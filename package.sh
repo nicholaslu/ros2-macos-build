@@ -19,6 +19,8 @@ for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
 # Graphviz: the dot program rqt_graph runs, put on PATH (deps/graphviz).
 dep_args+=(--path-dep "graphviz=$ROOT/.deps/graphviz")
 
+# The *_vendor packages' bundled libraries: their licence texts from the sources the build fetched.
+"$ROOT/tools/vendor_licenses.sh" "$ROOT/ws"
 # The licence texts of PySide6 and shiboken6 (deps/pyside6/build.sh); the other prefixes carry theirs.
 "$PY" "$ROOT/tools/package.py" "$ROOT/ws/install" "$OUT" \
   --python-site "$SITE" --build-python "$PY" \
