@@ -464,7 +464,7 @@ class Packager:
         log(f"registered overlay rpath hook {name}")
 
     def fix_setup_python(self, build_python):
-        """colcon's setup scripts try the build's Python before python3 on PATH."""
+        """colcon's setup scripts: no build Python, and its path quoted."""
         count = 0
         for name in os.listdir(self.out):
             path = os.path.join(self.out, name)
@@ -473,6 +473,9 @@ class Packager:
             with open(path) as f:
                 text = f.read()
             new = text.replace(f'"{build_python}"', '""').replace(f"'{build_python}'", "''")
+            # colcon runs the interpreter unquoted, so bash and sh split a path with a space (a
+            # venv inside "~/ROS 2/jazzy"); zsh does not split, the quotes are harmless there.
+            new = new.replace('$($_colcon_python_executable ', '$("$_colcon_python_executable" ')
             if new != text:
                 with open(path, "w") as f:
                     f.write(new)
