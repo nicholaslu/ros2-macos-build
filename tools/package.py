@@ -365,7 +365,21 @@ class Packager:
         if fw:
             root, rel = fw
             return "@rpath/" + rel, os.path.dirname(root)
-        return "@rpath/" + os.path.basename(target), os.path.dirname(target)
+        return "@rpath/" + self.leaf_name(target), os.path.dirname(target)
+
+    def leaf_name(self, path):
+        """The one name a plain library is known by: its own install name's leaf (libfoo.8.dylib, a
+        symlink to libfoo.8.16.0.dylib) when that names this file, else the file name. The library's
+        id and every reference to it must agree: dyld in a protected process (/usr/bin/ruby running
+        Gazebo's `gz`) refuses a library whose install name's leaf differs from the requested one."""
+        real = os.path.realpath(path)
+        info = self.binaries.get(path) or self.binaries.get(real)
+        if info is not None and info.install_id is not None:
+            leaf = os.path.basename(info.install_id)
+            same = os.path.join(os.path.dirname(path), leaf)
+            if os.path.exists(same) and os.path.realpath(same) == real:
+                return leaf
+        return os.path.basename(path)
 
     def process(self, binary):
         info = self.binaries[binary]

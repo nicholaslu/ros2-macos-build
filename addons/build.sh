@@ -34,17 +34,51 @@ fi
 SDKROOT="$(xcrun --show-sdk-path)"
 export SDKROOT
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
-export CMAKE_TOOLCHAIN_FILE="$ROOT/deps/no-homebrew.cmake"
+export CMAKE_TOOLCHAIN_FILE="$ROOT/addons/toolchain.cmake"
+if [ -f "$ROOT/addons/$addon/toolchain.cmake" ]; then export ADDON_TOOLCHAIN_EXTRA="$ROOT/addons/$addon/toolchain.cmake"; fi
+export ADDON_PYTHON="$PYTHON_VENV/bin/python3"
+# Build-time rpaths for executables the build runs (addons/toolchain.cmake).
+ADDON_BUILD_RPATH="$AWS/install/lib"
+for d in "$AWS"/src/*/*/; do ADDON_BUILD_RPATH+=":$AWS/install/opt/$(basename "$d")/lib"; done
+while read -r d; do
+  if [ -n "$d" ] && [ "${d#\#}" = "$d" ]; then ADDON_BUILD_RPATH+=":$ROOT/.deps/$d/lib"; fi
+done < "$ROOT/addons/$addon/deps.txt"
+for d in "$CORE"/opt/*/; do ADDON_BUILD_RPATH+=":${d%/}/lib"; done
+export ADDON_BUILD_RPATH
 # The core, as a user has it: its own setup script (no DYLD_LIBRARY_PATH is set by hand).
 set +u
 # shellcheck disable=SC1091
 source "$CORE/setup.bash"
 set -u
-export CMAKE_PREFIX_PATH="${dep_prefixes}${CMAKE_PREFIX_PATH:-}"
+# The core's bundled third-party prefixes (opt/<name>: assimp, Eigen, Boost, ...) are not all on the core's
+# CMAKE_PREFIX_PATH (only vendor packages with a global hook put themselves there).
+core_prefixes=""
+for d in "$CORE"/opt/*/; do core_prefixes+="${d%/}:"; done
+export CMAKE_PREFIX_PATH="${dep_prefixes}${CMAKE_PREFIX_PATH:-}:${core_prefixes%:}"
+# Only the .pc files of the add-on's and the core's libraries, never Homebrew's (as build.sh does for the
+# core; CMAKE_TOOLCHAIN_FILE does not reach pkg-config's own search path).
+PKG_CONFIG_LIBDIR=""
+IFS=: read -r -a pc_prefixes <<< "${dep_prefixes}${core_prefixes%:}"
+for d in "${pc_prefixes[@]}"; do
+  for s in lib share; do
+    if [ -d "$d/$s/pkgconfig" ]; then PKG_CONFIG_LIBDIR+="$d/$s/pkgconfig:"; fi
+  done
+done
+# The core ships SQLite (sqlite3_vendor) without a .pc file; gz-transport's log component finds it through
+# pkg-config. A build-time one, pointing at the core.
+if [ -f "$CORE/opt/sqlite3_vendor/include/sqlite3.h" ]; then
+  mkdir -p "$AWS/build/pkgconfig"
+  printf 'prefix=%s\nName: SQLite\nDescription: SQLite (core sqlite3_vendor)\nVersion: %s\nLibs: -L${prefix}/lib -lsqlite3\nCflags: -I${prefix}/include\n' \
+    "$CORE/opt/sqlite3_vendor" "$(sed -n 's/^#define SQLITE_VERSION *"\(.*\)"/\1/p' "$CORE/opt/sqlite3_vendor/include/sqlite3.h")" \
+    > "$AWS/build/pkgconfig/sqlite3.pc"
+  PKG_CONFIG_LIBDIR+="$AWS/build/pkgconfig:"
+fi
+export PKG_CONFIG_LIBDIR="${PKG_CONFIG_LIBDIR%:}"
 # Some packages include a third-party header without finding the library through CMake
 # (nav2_route: <nanoflann.hpp>, <nlohmann/json.hpp>), relying on /usr/include as on Ubuntu,
 # where the -dev packages put them. The add-on's prefixes play that part here, for the build.
-export CPATH="${dep_includes%:}"
+# The core's Eigen likewise (gz-sensors: <eigen3/Eigen/Core>, Ubuntu's /usr/include/eigen3 layout).
+export CPATH="${dep_includes}$CORE/opt/eigen/include"
 
 # shellcheck source=tools/colcon_args.sh
 source "$ROOT/tools/colcon_args.sh"
@@ -63,10 +97,17 @@ meta=()
 
 cd "$AWS"
 python3 -m colcon build \
-  "${meta[@]}" \
+  ${meta[@]+"${meta[@]}"} \
   --merge-install \
   --install-base install \
   --parallel-workers "${PARALLEL_WORKERS:-$(sysctl -n hw.ncpu)}" \
   --event-handlers console_cohesion+ summary+ \
   --cmake-args "${COLCON_CMAKE_ARGS[@]}" \
   "$@"
+
+# The add-on's *_vendor packages' bundled libraries: their licence texts (as for the core, package.sh).
+"$ROOT/tools/vendor_licenses.sh" "$AWS"
+# An add-on's own finishing step for the install tree (addons/<name>/post_build.sh), if any.
+if [ -x "$ROOT/addons/$addon/post_build.sh" ]; then
+  "$ROOT/addons/$addon/post_build.sh" "$AWS"
+fi

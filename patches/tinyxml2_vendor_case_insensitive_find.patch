@@ -1,0 +1,15 @@
+diff --git a/src/ros2/tinyxml2_vendor/cmake/Modules/FindTinyXML2.cmake b/src/ros2/tinyxml2_vendor/cmake/Modules/FindTinyXML2.cmake
+index 87991be..29e2a05 100644
+--- a/src/ros2/tinyxml2_vendor/cmake/Modules/FindTinyXML2.cmake
++++ b/src/ros2/tinyxml2_vendor/cmake/Modules/FindTinyXML2.cmake
+@@ -76,3 +76,10 @@ endif()
+ if(NOT TinyXML2_LIBRARIES)
+   set(TinyXML2_LIBRARIES ${TINYXML2_LIBRARY})
+ endif()
++
++# macOS file systems are case-insensitive: find_package(TINYXML2) of an add-on (gz-cmake's
++# FindTINYXML2.cmake, which defines TINYXML2::TINYXML2) can load this module instead.
++if(CMAKE_FIND_PACKAGE_NAME STREQUAL "TINYXML2" AND TARGET tinyxml2::tinyxml2 AND NOT TARGET TINYXML2::TINYXML2)
++  add_library(TINYXML2::TINYXML2 INTERFACE IMPORTED)
++  set_property(TARGET TINYXML2::TINYXML2 PROPERTY INTERFACE_LINK_LIBRARIES tinyxml2::tinyxml2)
++endif()
