@@ -36,15 +36,34 @@ option.
 The repository needs Settings > Actions > General > Workflow permissions >
 **Allow GitHub Actions to create and approve pull requests**.
 
-## Prebuilt prefixes
+## Install
 
-Most people want [Releases](../../releases) rather than a build. Each release is
-tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
+Most people want a [release](../../releases) rather than a build. One command, no sudo and no
+Homebrew (it needs a CPython of the distro's version: 3.10 for Humble, 3.12 for Jazzy, 3.14 for
+Lyrical, from python.org, Homebrew or uv):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nicholaslu/ros2-macos-build/main/install.sh | bash -s -- --distro jazzy
+```
+
+It downloads the newest release of the distro, checks it against `SHA256SUMS.txt`, unpacks it
+into `~/ros2/<distro>`, makes a venv there with the release's Python requirements and writes
+`~/ros2/<distro>/activate`; then `source ~/ros2/jazzy/activate` in any bash or zsh. Options:
+
+| Option | |
+|---|---|
+| `--variant ros-base` / `desktop` | like Ubuntu's `ros-<distro>-ros-base` / `-desktop` (default `desktop`; `desktop-full` later, see the roadmap) |
+| `--addon nav2` | an add-on of the same release, installed into the prefix (repeatable) |
+| `--dev-tools` | colcon, colcon-mixin, vcstool and rosdep: Ubuntu's `ros-dev-tools` |
+| `--release 20260618`, `--prefix <dir>`, `--python <python3.X>` | a given release, place, interpreter |
+| `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
+
+By hand: each release is tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
 `ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` plus `SHA256SUMS.txt`.
 
 ```
 shasum -a 256 -c SHA256SUMS.txt
-tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst      # needs zstd
+tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst      # needs a zstd program (macOS's tar has none built in)
 python3.12 -m venv ~/ros2-venv                       # 3.10 for Humble, 3.14 for Lyrical
 ~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the distro's branch
 source ~/ros2-venv/bin/activate
@@ -78,7 +97,9 @@ conda-forge's libraries.
 
 ## Roadmap
 
-Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are planned as
+The targets are Ubuntu's three tiers: `ros-base` and `desktop` as archives of their own, and
+`desktop-full` as desktop plus the perception and simulation add-ons, all installable with
+`install.sh`. Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are planned as
 **add-ons**: separate archives in the same release, built against that exact core and
 unpacked into it (the way apt installs into `/opt/ros/<distro>`), so a user downloads
 only what they need and each add-on builds in its own CI job.
@@ -86,12 +107,14 @@ only what they need and each add-on builds in its own CI job.
 | Item | Status |
 |---|---|
 | Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on jazzy and humble |
-| Lyrical: the desktop additions of jazzy and humble | next for lyrical |
+| `install.sh` (desktop, add-ons, upgrade, uninstall) | done |
+| **ros-base** archive, rosdep rules for what a prefix ships (no sudo), `requirements-dev-tools.txt` | in progress |
+| Lyrical: the desktop additions of jazzy and humble | after ros-base |
 | **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, ros2_control, the TurtleBot 3/4 loopback simulations; no Gazebo) | built and tested on `jazzy`; first release with the next Jazzy tag. Humble and Lyrical later |
-| **Gazebo** Harmonic add-on | feasibility probe first |
+| **Gazebo** Harmonic add-on (simulation, for desktop-full) | feasibility probe done on jazzy (headless DART and Bullet, ros_gz bridge and spawning, Metal rendering, the GUI); next: a clean scripted build |
+| **perception** add-on (PCL, for desktop-full) | after Gazebo |
 | **MoveIt 2** add-on | next; uses the core's Boost, and OMPL as the Nav2 add-on builds it |
 | **rmw_zenoh** add-on (Humble, Jazzy, Lyrical) | planned. Not in the core: Ubuntu's desktop does not include it either (`ros-<distro>-rmw-zenoh-cpp` is a separate package). Its build needs Rust, which stays in that add-on's CI job; select it with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` |
-| PCL-based packages (`pcl_ros`, `perception_pcl`) | not planned yet |
 
 ### Future goals
 
