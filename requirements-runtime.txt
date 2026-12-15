@@ -15,7 +15,7 @@ numpy==2.3.5; python_version >= "3.14"   # Ubuntu 26.04: python3-numpy 2.3.5
 numpy==2.4.6; python_version >= "3.11" and python_version < "3.14"
 numpy==2.2.6; python_version < "3.11"   # NumPy 2.3+ needs Python 3.11
 # cv_bridge's Python API (pure-Python fallback, no Boost) converts through cv2
-opencv-python==5.0.0.93
+opencv-python==4.14.0.94   # the core's C++ OpenCV version (Ubuntu's cv2 is the system OpenCV 4.x)
 osrf-pycommon==2.0.2   # launch (Lyrical no longer vendors it; PyPI has no 2.1.x, Ubuntu has 2.1.7)
 packaging==26.3
 pydantic==2.12.5   # rqt_topic (Lyrical)
