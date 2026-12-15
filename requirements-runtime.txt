@@ -9,10 +9,9 @@ lark==1.1.1
 matplotlib==3.11.1; python_version >= "3.11"
 matplotlib==3.10.9; python_version < "3.11"
 netifaces==0.11.0
-numpy==2.4.6; python_version >= "3.11"
-numpy==2.2.6; python_version < "3.11"   # NumPy 2.3+ needs Python 3.11
+numpy==1.26.4   # Ubuntu 24.04: python3-numpy 1.26.4
 # cv_bridge's Python API (pure-Python fallback, no Boost) converts through cv2
-opencv-python==5.0.0.93
+opencv-python==4.11.0.86   # the newest 4.x that works with NumPy 1.x (the core's C++ OpenCV is 4.14; Ubuntu's cv2 is the system OpenCV 4.x)
 packaging==26.3
 psutil==7.2.2
 pydot==4.0.1
