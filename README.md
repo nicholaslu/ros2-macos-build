@@ -59,11 +59,12 @@ into `~/ros2/<distro>`, makes a venv there with the release's Python requirement
 | `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
 
 By hand: each release is tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
-`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` plus `SHA256SUMS.txt`.
+`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` plus `SHA256SUMS.txt`; macOS's own `tar` and the
+Finder open it.
 
 ```
 shasum -a 256 -c SHA256SUMS.txt
-tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst      # needs a zstd program (macOS's tar has none built in)
+tar -xf ros2-jazzy-20260618-macos-arm64.tar.xz
 python3.12 -m venv ~/ros2-venv                       # 3.10 for Humble, 3.14 for Lyrical
 ~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the distro's branch
 source ~/ros2-venv/bin/activate

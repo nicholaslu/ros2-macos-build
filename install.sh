@@ -213,37 +213,8 @@ rm -rf "${stage:?}"
 mkdir -p "$stage"
 trap 'rm -rf "$work" "${stage:?}"' EXIT
 
-# macOS's tar reads .tar.zst only through a zstd program, which a Mac without Homebrew lacks: then
-# a throwaway venv with the zstandard package unpacks it.
-unzstd_py=""
-need_unzstd_py() {
-  if [ -z "$unzstd_py" ]; then
-    "$python" -m venv "$work/unpack-venv"
-    "$work/unpack-venv/bin/python" -m pip install -q --disable-pip-version-check zstandard
-    unzstd_py="$work/unpack-venv/bin/python"
-  fi
-}
-unpack() {   # unpack <archive> <dir>: the archive's top directory becomes <dir>
-  case "$1" in
-    *.tar.zst)
-      if command -v zstd >/dev/null 2>&1; then
-        tar -xf "$1" -C "$2" --strip-components 1
-      else
-        need_unzstd_py
-        "$unzstd_py" -c 'import sys, tarfile, zstandard
-with open(sys.argv[1], "rb") as f, zstandard.ZstdDecompressor().stream_reader(f) as z, tarfile.open(fileobj=z, mode="r|") as t:
-    for m in t:
-        parts = m.name.split("/", 1)
-        if len(parts) < 2 or not parts[1]:
-            continue
-        m.name = parts[1]
-        if m.islnk():
-            m.linkname = m.linkname.split("/", 1)[1]
-        t.extract(m, sys.argv[2], filter="tar" if hasattr(tarfile, "data_filter") else None)
-' "$1" "$2"
-      fi ;;
-    *) tar -xf "$1" -C "$2" --strip-components 1 ;;
-  esac
+unpack() {   # unpack <archive> <dir>: the archive's top directory becomes <dir> (.tar.xz: macOS's tar reads it)
+  /usr/bin/tar -xf "$1" -C "$2" --strip-components 1
 }
 for a in "${archives[@]}"; do
   say "unpacking $(basename "$a")"
