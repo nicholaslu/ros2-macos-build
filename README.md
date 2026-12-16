@@ -25,7 +25,7 @@ Not included from the desktop closures: everything PCL-based (`pcl_msgs`, `pcl_c
 deps/build_all.sh        # third-party C/C++ dependencies from source into .deps/
 ./prepare.sh             # vcs import into ws/src, apply patches/
 ./build.sh               # colcon build into ws/install (merged, copied, Release)
-./package.sh             # relocatable prefix in out/, checks it, out/<name>.tar.zst
+./package.sh             # relocatable prefix in out/, checks it, out/<name>.tar.xz
 ```
 
 ### Third-party dependencies
@@ -102,7 +102,7 @@ run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all
 
 | Script | What it does |
 |---|---|
-| `ci/setup.sh` | `brew install` of `python@3.12`, `llvm`, `zstd` (those not yet installed), then `setup_venv.sh` |
+| `ci/setup.sh` | `brew install` of `python@3.12`, `llvm`, `zstd` (for `deps/icons`) (those not yet installed), then `setup_venv.sh` |
 | `ci/key.sh` | the cache key of `.deps/` (below) |
 | `ci/deps.sh` | `deps/build_all.sh` for the prefixes of `.deps/` that are missing or stale |
 | `ci/workspace.sh` | `prepare.sh` and `build.sh`, in an environment without Homebrew on `PATH` |
@@ -130,7 +130,7 @@ any Mach-O depends on anything but macOS or the prefix, or a run-time text file 
 date is the `# ros2-release:` pin of `ros2_macos.repos` (the build fails if they differ; the
 optional `-<build>` is for respins of the same upstream release). CI builds the tag and
 publishes a GitHub release named after the upstream release, with
-`ros2-jazzy-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` and `SHA256SUMS.txt`. Other builds
+`ros2-jazzy-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` and `SHA256SUMS.txt`. Other builds
 upload the same files as a workflow artifact. The release bot on `main` proposes new
 upstream releases as pull requests.
 
@@ -165,8 +165,8 @@ the venv's Python), the build tree and other ROS installs unreadable.
 |---|---|
 | Build | dependencies from source (Qt ≈ 5 min); then 403 packages (371 before the desktop additions), 0 failures, 16 min 41 s clean (MacBook Air M3, macOS 27.3, Xcode 27.1) |
 | `check_relocatable.py` | 870 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 27/27 from the `.tar.zst` unpacked on the build machine (10 checks for the desktop packages); an earlier 15/15 on a second Mac (macOS 27.2.1, no Qt/OpenCV installed) predates the rqt load check and these |
-| Size | prefix 657 MB, `.tar.zst` 81 MB |
+| `smoke_test.sh --gui --overlay`, prefix in a path with a space | 27/27 from the archive unpacked on the build machine (10 checks for the desktop packages); an earlier 15/15 on a second Mac (macOS 27.2.1, no Qt/OpenCV installed) predates the rqt load check and these |
+| Size | prefix 657 MB, `.tar.zst` 81 MB (now `.tar.xz`, about 10% smaller) |
 
 Checked: rclpy, `ros2` CLI, C++↔C++ and C++↔Python pub/sub, rosbag2 record/info,
 tf2, rqt plugin discovery, loading and running rqt plugins (the C++ image_view; topic, bag,
@@ -188,17 +188,17 @@ prefix and installed **into** it, like `apt install ros-jazzy-navigation2` adds 
 
 | Add-on | Archive | Contents |
 |---|---|---|
-| `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.zst` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, ros2_control and its controllers, joint_state_publisher, the TurtleBot 3/4 robot descriptions; see "The Nav2 add-on" |
+| `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.xz` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, ros2_control and its controllers, joint_state_publisher, the TurtleBot 3/4 robot descriptions; see "The Nav2 add-on" |
 
-**Archive names.** `ros2-<distro>-<addon>-<release>-macos-<arch>.tar.zst`, where `<release>` is the core's slug without the distro (`20260618`, `20260618-1` for a respin, the commit's 7 hex digits on a branch build): the add-on says which core it belongs to; checksums in `SHA256SUMS-<addon>-<release>.txt`. `ci/meta.sh --addon <name>` is the one place that builds the names.
+**Archive names.** `ros2-<distro>-<addon>-<release>-macos-<arch>.tar.xz`, where `<release>` is the core's slug without the distro (`20260618`, `20260618-1` for a respin, the commit's 7 hex digits on a branch build): the add-on says which core it belongs to; checksums in `SHA256SUMS-<addon>-<release>.txt`. `ci/meta.sh --addon <name>` is the one place that builds the names.
 
 **Install, check, remove.** An add-on archive has the same top directory as the core's, so
 unpacking it next to the core puts its files into the core's `lib/`, `share/`, `include/` and
 `opt/`. The core's own `setup.bash` finds them (the colcon and ament indexes just gain entries):
 
 ```bash
-tar -xf ros2-jazzy-20260618-macos-arm64.tar.zst          # the core, once
-tar -xf ros2-jazzy-nav2-20260618-macos-arm64.tar.zst     # into the same directory
+tar -xf ros2-jazzy-20260618-macos-arm64.tar.xz          # the core, once
+tar -xf ros2-jazzy-nav2-20260618-macos-arm64.tar.xz     # into the same directory
 source ros2-jazzy-20260618-macos-arm64/setup.bash
 ros2-macos-addon list      # nav2   Nav2 1.3.14 ...   ok
 ros2-macos-addon check     # exit status 1 unless every add-on matches this core and is complete
@@ -327,8 +327,8 @@ own vendored cppzmq, JSON and tinyxml2 are used; the ZeroMQ prefix serves libzmq
 `.deps/*/include` on `CPATH` while it builds: `nav2_route` includes `<nanoflann.hpp>` and `<nlohmann/json.hpp>` without
 finding them through CMake, expecting `/usr/include` (a workspace that includes `nav2_route`'s headers needs the same).
 
-Results (2026-12-14, a fresh clone, 10 cores, M3 MacBook Air; the core is `jazzy-<commit>`): core `.tar.zst` 91 MB (it grew by the
-real Boost, 180 MB unpacked), add-on `.tar.zst` 24.8 MB (9998 files, 82 ROS packages + 12 `*_macos_dep`); unpacking the core takes 5 s; the add-on's
+Results (2026-12-14, a fresh clone, 10 cores, M3 MacBook Air; the core is `jazzy-<commit>`): core `.tar.zst` 91 MB (now `.tar.xz`, about 10% smaller) (it grew by the
+real Boost, 180 MB unpacked), add-on `.tar.zst` 24.8 MB (now `.tar.xz`, about 10% smaller) (9998 files, 82 ROS packages + 12 `*_macos_dep`); unpacking the core takes 5 s; the add-on's
 libraries 141 s, its colcon overlay 415 s (clean), packaging 48 s; `check_relocatable` on core + add-on: 1214 Mach-O files, 0 problems, 0 run-time files
 with build paths, and the packaging step verified that all 60410 core files are unchanged. Smoke test from both archives unpacked into a path with a space,
 fresh venv: 26 core checks + 38 add-on checks (64; 65 with `--gui`), all green.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Package the overlay as out/<archive>.tar.zst, check it, and write out/SHA256SUMS-<addon>-<slug>.txt (names from ci/meta.sh --addon).
+# Package the overlay as out/<archive>.tar.xz, check it, and write out/SHA256SUMS-<addon>-<slug>.txt (names from ci/meta.sh --addon).
 #
-#   ci/addon-package.sh <addon> <core archive .tar.zst>
+#   ci/addon-package.sh <addon> <core archive .tar.xz>
 #
 # tools/package_addon.py fails when a file would overwrite one of the core, then the
 # combined prefix (core + add-on) goes through tools/check_relocatable.py, as the core does.
@@ -22,7 +22,7 @@ while read -r dep; do dep_args+=(--dep "$dep=$CI_ROOT/.deps/$dep"); done < <(add
 
 .venv/bin/python3 tools/package_addon.py --name "$addon" --version "$version" \
   --core-archive "$core_archive" --overlay "ws-addon-$addon/install" --out "$work" \
-  --archive "$CI_ROOT/out/$name.tar.zst" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
+  --archive "$CI_ROOT/out/$name.tar.xz" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
   "${dep_args[@]}"
 prefix="$(ls -d "$work"/*/ | head -1)"
 
@@ -32,4 +32,4 @@ group "check_relocatable (core + add-on)"
   --forbid "${RUNNER_TEMP:-/Users/runner/work/_temp}" --forbid /opt/homebrew --forbid /usr/local/Cellar --forbid /usr/local/opt
 endgroup
 sums="$(addon_sums "$addon")"
-(cd out && shasum -a 256 "$name.tar.zst" > "$sums" && cat "$sums")
+(cd out && shasum -a 256 "$name.tar.xz" > "$sums" && cat "$sums")

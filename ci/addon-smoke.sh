@@ -20,9 +20,9 @@ base="$(mktemp -d "${TMPDIR:-/tmp}/ros2-addon-smoke.XXXXXX")"
 work="$base/dir with space"
 mkdir -p "$work"
 trap 'rm -rf "$base"' EXIT
-zstd -dc "$core_archive" | tar -xf - -C "$work"
+/usr/bin/tar -xf "$core_archive" -C "$work"
 prefix="$(ls -d "$work"/*/ | head -1)"
-zstd -dc "out/$(addon_archive "$addon").tar.zst" | tar -xf - -C "$work"
+/usr/bin/tar -xf "out/$(addon_archive "$addon").tar.xz" -C "$work"
 [[ "$(ls "$work" | wc -l)" -eq 1 ]] || { echo "the add-on archive has another top directory than the core's" >&2; exit 1; }
 
 minor="$(python_minor)"

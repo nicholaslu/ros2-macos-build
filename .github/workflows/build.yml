@@ -127,7 +127,7 @@ jobs:
         with:
           name: ${{ steps.meta.outputs.archive }}
           path: |
-            out/*.tar.zst
+            out/*.tar.xz
             out/SHA256SUMS.txt
           if-no-files-found: error
           # Already compressed.
@@ -161,7 +161,7 @@ jobs:
           name: ${{ steps.meta.outputs.name }}
           body_path: RELEASE_NOTES.md
           files: |
-            out/*.tar.zst
+            out/*.tar.xz
             out/SHA256SUMS.txt
 
   # An add-on is built on the core archive of this run, as a user would build on the one they
@@ -206,7 +206,7 @@ jobs:
           path: out
 
       - name: Unpack the core
-        run: ci/addon-core.sh "out/$CORE_ARCHIVE.tar.zst"
+        run: ci/addon-core.sh "out/$CORE_ARCHIVE.tar.xz"
 
       - name: Cache key for the add-on's .deps
         id: key
@@ -241,7 +241,7 @@ jobs:
         run: ci/addon-workspace.sh "$ADDON"
 
       - name: Package
-        run: ci/addon-package.sh "$ADDON" "out/$CORE_ARCHIVE.tar.zst"
+        run: ci/addon-package.sh "$ADDON" "out/$CORE_ARCHIVE.tar.xz"
 
       # Both archives unpacked into one directory with a space in its name, a fresh venv,
       # the core's checks and the add-on's, under the same sandbox.
@@ -251,9 +251,9 @@ jobs:
           SMOKE_LOG_DIR: smoke-logs
         run: |
           if [ "$GUI" = true ]; then
-            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.zst" --gui
+            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.xz" --gui
           else
-            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.zst"
+            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.xz"
           fi
 
       - name: Upload artifact
@@ -261,7 +261,7 @@ jobs:
         with:
           name: ${{ steps.meta.outputs.addon_archive }}
           path: |
-            out/${{ steps.meta.outputs.addon_archive }}.tar.zst
+            out/${{ steps.meta.outputs.addon_archive }}.tar.xz
             out/${{ steps.meta.outputs.addon_sums }}
           if-no-files-found: error
           compression-level: 0
@@ -284,7 +284,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/${{ steps.meta.outputs.addon_archive }}.tar.zst
+            out/${{ steps.meta.outputs.addon_archive }}.tar.xz
             out/${{ steps.meta.outputs.addon_sums }}
 
   # Only for the ROS release bot (ros-release-bot.yml on main), which commits an

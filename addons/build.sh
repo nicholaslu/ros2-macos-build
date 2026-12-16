@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build an add-on's workspace as a colcon overlay on an unpacked core archive: what a user
-# with the core's .tar.zst unpacked somewhere (a path with spaces, say) would do. The
+# with the core's .tar.xz unpacked somewhere (a path with spaces, say) would do. The
 # overlay's install space holds only the add-on's packages; nothing of the build tree of the
 # core is used.
 #

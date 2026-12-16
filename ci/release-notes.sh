@@ -42,7 +42,7 @@ the version \`apt install\` gives on Ubuntu), and the omission of \`rosidl_rust\
 
 \`\`\`
 shasum -a 256 -c SHA256SUMS.txt
-tar -xf ${ARCHIVE}.tar.zst        # needs zstd
+tar -xf ${ARCHIVE}.tar.xz
 python${minor} -m venv ~/ros2-venv
 ~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the \`${DISTRO}\` branch
 source ~/ros2-venv/bin/activate
@@ -54,7 +54,7 @@ built for its ABI. See the \`${DISTRO}\` branch's README, "Using the prefix".
 
 ## Assets
 
-- \`${ARCHIVE}.tar.zst\`: the prefix, with Qt, OpenCV, PySide2, Bullet, OpenSSL and the
+- \`${ARCHIVE}.tar.xz\`: the prefix, with Qt, OpenCV, PySide2, Bullet, OpenSSL and the
   headers and CMake files of each, so workspaces can be built on top of it.
 - \`SHA256SUMS.txt\`: checksum of the archive.
 
@@ -62,7 +62,7 @@ Verify downloads against \`SHA256SUMS.txt\`.
 
 ## Add-ons
 
-Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-${release}-macos-$(uname -m).tar.zst\`
+Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-${release}-macos-$(uname -m).tar.xz\`
 (checksums in \`SHA256SUMS-<name>-${release}.txt\`; \`${release}\` is the release's date). Unpack one into the directory the core is in; it adds files to the
 core's prefix and never replaces one. \`ros2-macos-addon list | check | remove <name>\` manages them;
 see "Add-ons" in the \`${DISTRO}\` branch's README.

@@ -4,7 +4,7 @@
 #   ci/setup.sh
 #
 # Only: the distro's python@3.x (the interpreter the prefix is built for), llvm
-# (libclang for PySide2's shiboken generator; not shipped) and zstd (the archive).
+# (libclang for PySide2's shiboken generator; not shipped) and zstd (deps/icons unpacks Ubuntu's .deb files with it).
 # Everything else the prefix contains is built from source by deps/ and build.sh.
 # Formulae that are already installed (a runner image may have some) are kept.
 set -euo pipefail

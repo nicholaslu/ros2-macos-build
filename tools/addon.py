@@ -2,7 +2,7 @@
 """The core's identity, for add-ons (see README, "Add-ons").
 
     tools/addon.py core-info <prefix> <slug>     write share/ros2_macos_runtime/core.info
-    tools/addon.py hash <prefix | archive.tar.zst>   print the hash of the file list
+    tools/addon.py hash <prefix | archive.tar.xz>   print the hash of the file list
 
 The file list of a core is every file and symlink in it (not directories), relative to the
 prefix, sorted, except core.info itself; its SHA-256 identifies *this build of the core*
@@ -32,12 +32,10 @@ def file_list(prefix):
 
 
 def archive_top_and_list(archive):
-    """(top directory, sorted file list) of a core .tar.zst, without unpacking it."""
-    zstd = subprocess.Popen(["zstd", "-dc", archive], stdout=subprocess.PIPE)
-    listing = subprocess.run(["tar", "-tf", "-"], stdin=zstd.stdout, capture_output=True, text=True, check=True)
-    zstd.stdout.close()
-    if zstd.wait() != 0:
-        raise SystemExit(f"cannot decompress {archive}")
+    """(top directory, sorted file list) of a core archive (.tar.xz; macOS's tar reads it), without unpacking it."""
+    listing = subprocess.run(["/usr/bin/tar", "-tf", archive], capture_output=True, text=True)
+    if listing.returncode != 0:
+        raise SystemExit(f"cannot read {archive}: {listing.stderr.strip()}")
     top, files = None, []
     for line in listing.stdout.splitlines():
         parts = line.split("/", 1)
@@ -76,7 +74,7 @@ def main():
         write_core_info(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "hash":
         target = sys.argv[2]
-        files = archive_top_and_list(target)[1] if target.endswith(".tar.zst") else file_list(target)
+        files = archive_top_and_list(target)[1] if target.endswith((".tar.xz", ".tar.zst")) else file_list(target)
         print(list_hash(files))
     else:
         sys.exit(__doc__)

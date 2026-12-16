@@ -2,7 +2,7 @@
 """Package a colcon overlay built on an unpacked core archive as an add-on archive.
 
     tools/package_addon.py --name nav2 --version "Nav2 1.3.14" \\
-        --core-archive ros2-jazzy-....tar.zst --overlay <overlay>/install --out out/addon-nav2 \\
+        --core-archive ros2-jazzy-....tar.xz --overlay <overlay>/install --out out/addon-nav2 \\
         --dep ompl=.deps/ompl ... --alias "<scratch core prefix>" --build-python .venv/bin/python3
 
 What it does (README, "Add-ons"):
@@ -21,7 +21,7 @@ What it does (README, "Add-ons"):
   5. writes share/ros2_macos_addons/<name>.files (every file the add-on adds, itself
      included) and <name>.core (the core it was built for: its slug and file-list hash);
   6. archives exactly those files under the core's top directory name:
-     <out>/../<archive name>.tar.zst unpacks next to the core's.
+     <out>/../<archive name>.tar.xz unpacks next to the core's.
 
 Run tools/check_relocatable.py on <out>/<top> (the combined prefix) afterwards.
 """
@@ -176,7 +176,7 @@ def main():
     ap.add_argument("--core-archive", required=True)
     ap.add_argument("--overlay", required=True, help="the overlay's install directory")
     ap.add_argument("--out", required=True, help="directory to work in; the combined prefix ends up in <out>/<top>")
-    ap.add_argument("--archive", help="output archive (default: <out>/<name>.tar.zst)")
+    ap.add_argument("--archive", help="output archive (default: <out>/<name>.tar.xz)")
     ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--alias", action="append", default=[], help="a path that is the core prefix to the overlay's binaries")
@@ -189,10 +189,7 @@ def main():
         shutil.rmtree(out)
     os.makedirs(out)
     log(f"unpacking {a.core_archive}")
-    zstd = subprocess.Popen(["zstd", "-dc", a.core_archive], stdout=subprocess.PIPE)
-    subprocess.run(["tar", "-xf", "-", "-C", out], stdin=zstd.stdout, check=True)
-    zstd.stdout.close()
-    zstd.wait()
+    subprocess.run(["/usr/bin/tar", "-xf", a.core_archive, "-C", out], check=True)
     prefix = os.path.join(out, top)
     info = addon.read_info(os.path.join(prefix, addon.CORE_INFO))
     core_files = addon.file_list(prefix)
@@ -259,16 +256,14 @@ def main():
         f.write("\n".join(new_files) + "\n")
     log(f"{a.name}: {len(new_files)} files added to the core's {len(core_files)}")
 
-    archive = os.path.realpath(a.archive or os.path.join(out, f"{a.name}.tar.zst"))
+    archive = os.path.realpath(a.archive or os.path.join(out, f"{a.name}.tar.xz"))
     listing = os.path.join(out, f"{a.name}.list")
     with open(listing, "w") as f:
         f.write("\n".join(f"{top}/{n}" for n in new_files) + "\n")
     if os.path.exists(archive):
         os.remove(archive)
-    tar = subprocess.Popen(["tar", "-cf", "-", "-C", out, "-T", listing], stdout=subprocess.PIPE)
-    subprocess.run(["zstd", "-q", "-19", "-T0", "-o", archive], stdin=tar.stdout, check=True)
-    tar.stdout.close()
-    if tar.wait() != 0:
+    if subprocess.run(["/usr/bin/tar", "-cJf", archive, "--options", "xz:compression-level=9,xz:threads=0",
+                       "-C", out, "-T", listing]).returncode != 0:
         sys.exit("tar failed")
     os.remove(listing)
     log(f"archive: {archive} ({os.path.getsize(archive) / 1e6:.1f} MB)")
