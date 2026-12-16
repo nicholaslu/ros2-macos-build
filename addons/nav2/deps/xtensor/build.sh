@@ -21,3 +21,4 @@ for spec in "xtl 0.7.7 44fb99fbf5e56af5c43619fc8c29aa58e5fad18f3ba6e7d9c55c111b6
 done
 make_relocatable "$prefix"
 install_licenses "$prefix" xtensor "$DEPS/src/xtl/LICENSE" "$DEPS/src/xsimd/LICENSE" "$DEPS/src/xtensor/LICENSE"
+license_info "$prefix" xtensor "0.25.0 (xtl 0.7.7, xsimd 12.1.1)" "BSD-3-Clause"

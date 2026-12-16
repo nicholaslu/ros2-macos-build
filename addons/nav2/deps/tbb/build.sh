@@ -7,3 +7,4 @@ tgz="$(fetch https://github.com/oneapi-src/oneTBB/archive/refs/tags/v2021.11.0.t
 unpack "$tgz" "$DEPS/src/tbb"
 cmake_install "$DEPS/src/tbb" "$DEPS/tbb" -DTBB_TEST=OFF -DTBB_STRICT=OFF -DTBB_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON
 install_licenses "$DEPS/tbb" tbb "$DEPS/src/tbb/LICENSE.txt"
+license_info "$DEPS/tbb" tbb "2021.11.0" "Apache-2.0"

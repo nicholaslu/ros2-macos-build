@@ -130,12 +130,15 @@ class AddonPackager(package.Packager):
         """ament_export_include_directories & co. put a variable (Eigen's include directory,
         say) into a CMake list unquoted, so a core unpacked into a path with a space is split in
         two items: `/x/dir with` (absolute) and `space/<top>/opt/eigen/include` (taken as relative
-        to the package's share directory). Put the pieces back together relative to the prefix."""
+        to the package's share directory). Put the pieces back together relative to the prefix.
+        A path with more blanks splits into more items: `/x/my ros 2/<top>` gives `/x/my`, `ros`
+        and `2/<top>/...`; the ones in the middle are dropped like the first."""
         count = 0
         for alias in self.aliases:
             if not re.search(r"\s", alias):
                 continue
-            head, rest = re.split(r"\s+", alias, maxsplit=1)
+            pieces = re.split(r"\s+", alias)
+            head, middle, rest = pieces[0], pieces[1:-1], pieces[-1]
             for rel in self.new_files:
                 if not rel.endswith(".cmake"):
                     continue
@@ -143,7 +146,13 @@ class AddonPackager(package.Packager):
                 with open(path, encoding="utf-8") as f:
                     text = f.read()
                 new = re.sub(r"(\$\{\w+_DIR\}/(?:\.\./)+)" + re.escape(rest) + "/", r"\1", text)
-                new = re.sub(r"[;\"]" + re.escape(head) + r"(?=[;\"])", lambda m: m.group(0)[0] if m.group(0)[0] == '"' else "", new)
+                for i, piece in enumerate([head] + middle):
+                    # The first piece is absolute; a middle one was made relative to the package's
+                    # share directory like the last, so it is ${<pkg>_DIR}/../../<piece> or bare.
+                    item = re.escape(piece) if i == 0 else r"(?:\$\{\w+_DIR\}/(?:\.\./)+)?" + re.escape(piece)
+                    # `;item` goes; an item first in its list (`"item;`) takes the separator after it with it.
+                    new = re.sub(r";" + item + r"(?=[;\"])", "", new)
+                    new = re.sub(r"\"" + item + r"(;|(?=\"))", '"', new)
                 if new != text:
                     with open(path, "w", encoding="utf-8") as f:
                         f.write(new)
@@ -214,11 +223,11 @@ def main():
             log("  " + c)
         sys.exit(1)
     p.new_files = sorted(set(addon.file_list(prefix)) - set(core_files))
-    # Every third-party prefix the add-on ships carries its licence texts: opt/<name>/share/licenses/<name>/*
-    missing = [n for n in sorted({f.split("/")[1] for f in p.new_files if f.startswith("opt/") and f.count("/") > 1})
-               if n != "bundled" and not any(f.startswith(f"opt/{n}/share/licenses/") for f in p.new_files)]
-    if missing:
-        sys.exit("no licence texts (opt/<name>/share/licenses/<name>/) for: " + ", ".join(missing))
+    # The core's rule for every third-party prefix the add-on ships (--dep, --path-dep): licence texts
+    # and an INFO with version and licence; vendor packages it adds are listed with what they ship.
+    # Both go into THIRD_PARTY_LICENSES-<name>.md, next to the core's THIRD_PARTY_LICENSES.md.
+    added_opt = {f.split("/")[1] for f in p.new_files if f.startswith("opt/") and f.count("/") > 1}
+    p.check_licenses([], addon=a.name, opt_names=added_opt)
     p.relocate()
     p.sign()
     p.fix_shebangs()

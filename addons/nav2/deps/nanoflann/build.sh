@@ -6,3 +6,4 @@ tgz="$(fetch https://github.com/jlblancoc/nanoflann/archive/refs/tags/v1.5.4.tar
 unpack "$tgz" "$DEPS/src/nanoflann"
 cmake_install "$DEPS/src/nanoflann" "$DEPS/nanoflann" -DNANOFLANN_BUILD_EXAMPLES=OFF -DNANOFLANN_BUILD_TESTS=OFF
 install_licenses "$DEPS/nanoflann" nanoflann "$DEPS/src/nanoflann/COPYING"
+license_info "$DEPS/nanoflann" nanoflann "1.5.4" "BSD-2-Clause"

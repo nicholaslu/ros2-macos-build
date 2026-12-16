@@ -20,3 +20,4 @@ cmake --install "$DEPS/build/cppzmq" > /dev/null
 rm -rf "$DEPS/build/cppzmq"
 make_relocatable "$prefix"
 install_licenses "$prefix" zeromq "$DEPS/src/zeromq/LICENSE" "$DEPS/src/cppzmq/LICENSE"
+license_info "$prefix" zeromq "4.3.5 (cppzmq 4.10.0)" "MPL-2.0 (libzmq), MIT (cppzmq)"

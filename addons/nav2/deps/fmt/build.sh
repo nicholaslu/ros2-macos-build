@@ -8,3 +8,4 @@ unpack "$tgz" "$DEPS/src/fmt"
 cmake_install "$DEPS/src/fmt" "$DEPS/fmt" -DBUILD_SHARED_LIBS=ON -DFMT_TEST=OFF -DFMT_DOC=OFF -DFMT_INSTALL=ON \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 install_licenses "$DEPS/fmt" fmt "$DEPS/src/fmt/LICENSE.rst"
+license_info "$DEPS/fmt" fmt "9.1.0" "MIT"

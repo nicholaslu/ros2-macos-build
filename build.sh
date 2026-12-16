@@ -15,10 +15,10 @@ WS="$ROOT/ws"
 # Build-time inputs that are not in the workspace.
 PYTHON_VENV="${PYTHON_VENV:-$ROOT/.venv}"   # ./setup_venv.sh
 PYSIDE2_PREFIX="${PYSIDE2_PREFIX:-$ROOT/.deps/pyside2}"   # deps/pyside2/build.sh
-# Third-party C/C++ libraries built from source by deps/<name>/build.sh and
-# shipped in the package as opt/<name> (see package.sh). Keep in sync there.
-# (icons, rqt's icon themes, is data only: package.sh ships it, nothing builds against it.)
-DEPS=(tinyxml2 eigen bullet openssl opencv boost sdl2 ogg theora qt5)
+# Third-party C/C++ libraries built from source by deps/<name>/build.sh and shipped in the
+# package as opt/<name> (deps/list.sh).
+source "$ROOT/deps/list.sh"
+DEPS=("${DEPS_LIBS[@]}")
 
 dep_prefixes=""
 for d in "${DEPS[@]}"; do

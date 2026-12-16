@@ -9,3 +9,4 @@ cmake_install "$DEPS/src/geographiclib" "$DEPS/geographiclib" -DBUILD_SHARED_LIB
 # The exported CMake targets name the command-line tools in bin/ (CartConvert, GeoConvert, ...), so they stay.
 rm -rf "${DEPS:?}/geographiclib/share/man" "${DEPS:?}/geographiclib/share/doc"
 install_licenses "$DEPS/geographiclib" geographiclib "$DEPS/src/geographiclib/LICENSE.txt"
+license_info "$DEPS/geographiclib" geographiclib "2.3" "MIT"

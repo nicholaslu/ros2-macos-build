@@ -21,6 +21,9 @@ check "every opt/<name> of the add-on ships its licence texts (share/licenses/<n
   for n in \$(sed -n 's|^opt/\([^/]*\)/.*|\1|p' \$m | sort -u); do
     grep -q \"^opt/\$n/share/licenses/\" \$m && [ -s \"$PREFIX/\$(grep -m1 \"^opt/\$n/share/licenses/\" \$m)\" ] || { echo \"opt/\$n: no licence\"; exit 1; }
   done; echo ok"
+check "THIRD_PARTY_LICENSES-nav2.md lists the add-on's libraries with version and licence" bash -c "
+  f='$PREFIX/THIRD_PARTY_LICENSES-nav2.md'
+  for n in ompl ceres zeromq graphicsmagick tbb png; do grep -q \"^| \$n | [^|]* | [^|]* | \" \$f || { echo \"\$n missing from \$f\"; exit 1; }; done; echo ok"
 check "nothing in the add-on is, or links, SuiteSparse (CHOLMOD, SPQR, CXSparse...) or another GPL library" bash -c "
   m='$PREFIX/share/ros2_macos_addons/nav2.files'
   ! grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd' \$m &&

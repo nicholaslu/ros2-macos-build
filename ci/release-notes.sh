@@ -49,6 +49,11 @@ source ~/ros2-venv/bin/activate
 source ${ARCHIVE}/setup.bash      # or setup.zsh
 \`\`\`
 
+Unpack with \`tar\` as above, not by double-clicking in the Finder: the Finder passes the
+quarantine flag of a browser download on to every file, and Gatekeeper then stops the
+prefix's programs (ad hoc signed, not notarized). \`xattr -dr com.apple.quarantine <prefix>\`
+clears it.
+
 Any arm64 CPython ${minor} works (python.org, Homebrew, uv); the extension modules are
 built for its ABI. See the \`${DISTRO}\` branch's README, "Using the prefix".
 

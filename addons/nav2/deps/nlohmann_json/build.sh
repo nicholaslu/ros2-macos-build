@@ -7,3 +7,4 @@ tgz="$(fetch https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz \
 unpack "$tgz" "$DEPS/src/nlohmann_json"
 cmake_install "$DEPS/src/nlohmann_json" "$DEPS/nlohmann_json" -DJSON_BuildTests=OFF -DJSON_Install=ON
 install_licenses "$DEPS/nlohmann_json" nlohmann_json "$DEPS/src/nlohmann_json/LICENSE.MIT"
+license_info "$DEPS/nlohmann_json" nlohmann_json "3.11.3" "MIT"

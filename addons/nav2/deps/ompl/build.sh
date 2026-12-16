@@ -13,3 +13,4 @@ cmake_install "$DEPS/src/ompl" "$DEPS/ompl" -DOMPL_BUILD_DEMOS=OFF -DOMPL_BUILD_
   -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON -DCMAKE_DISABLE_FIND_PACKAGE_flann=ON \
   -DCMAKE_DISABLE_FIND_PACKAGE_ODE=ON -DCMAKE_DISABLE_FIND_PACKAGE_Spot=ON
 install_licenses "$DEPS/ompl" ompl "$DEPS/src/ompl/LICENSE"
+license_info "$DEPS/ompl" ompl "1.7.0" "BSD-3-Clause"

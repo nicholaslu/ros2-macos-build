@@ -8,3 +8,4 @@ tgz="$(fetch https://github.com/TartanLlama/expected/archive/refs/tags/v1.1.0.ta
 unpack "$tgz" "$DEPS/src/expected"
 cmake_install "$DEPS/src/expected" "$DEPS/expected" -DEXPECTED_BUILD_TESTS=OFF -DEXPECTED_BUILD_PACKAGE_DEB=OFF
 install_licenses "$DEPS/expected" expected "$DEPS/src/expected/COPYING"
+license_info "$DEPS/expected" expected "1.1.0" "CC0-1.0"

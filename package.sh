@@ -12,12 +12,12 @@ NAME="${1:-ros2-$distro-macos-$(uname -m)}"
 OUT="$ROOT/out/$NAME"
 SITE="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 
-# As in build.sh, plus icons: data only (rqt's icon themes, deps/icons), no headers.
-DEPS=(tinyxml2 eigen bullet openssl opencv boost sdl2 ogg theora qt5 icons)
+# deps/list.sh: the libraries build.sh built against, plus data (icons) and programs put on PATH
+# (Graphviz's dot, which rqt_graph runs).
+source "$ROOT/deps/list.sh"
 dep_args=()
-for d in "${DEPS[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
-# Graphviz: the dot program rqt_graph runs, put on PATH (deps/graphviz).
-dep_args+=(--path-dep "graphviz=$ROOT/.deps/graphviz")
+for d in "${DEPS_LIBS[@]}" "${DEPS_DATA[@]}"; do dep_args+=(--dep "$d=$ROOT/.deps/$d"); done
+for d in "${DEPS_PROGRAMS[@]}"; do dep_args+=(--path-dep "$d=$ROOT/.deps/$d"); done
 
 # The *_vendor packages' bundled libraries: their licence texts from the sources the build fetched.
 "$ROOT/tools/vendor_licenses.sh" "$ROOT/ws"

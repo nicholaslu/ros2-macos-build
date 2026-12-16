@@ -13,3 +13,4 @@ cmake_install "$DEPS/src/ceres" "$DEPS/ceres" \
   -DGFLAGS=OFF -DUSE_CUDA=OFF -DCERES_THREADING_MODEL=CXX_THREADS -DSUITESPARSE=OFF -DLAPACK=ON \
   -DEIGENSPARSE=ON -DCXSPARSE=OFF -DACCELERATESPARSE=ON
 install_licenses "$DEPS/ceres" ceres "$DEPS/src/ceres/LICENSE"
+license_info "$DEPS/ceres" ceres "2.2.0" "BSD-3-Clause"
