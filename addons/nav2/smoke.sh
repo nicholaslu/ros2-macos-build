@@ -18,18 +18,20 @@ check "third-party libraries came with the add-on (opt/): ompl, ceres, zeromq, g
   "for d in ompl/lib/libompl ceres/lib/libceres zeromq/lib/libzmq graphicsmagick/lib/libGraphicsMagick++ tbb/lib/libtbb; do ls '$PREFIX'/opt/\$d*.dylib > /dev/null || { echo missing \$d; exit 1; }; done"
 check "every opt/<name> of the add-on ships its licence texts (share/licenses/<name>/)" bash -c "
   m='$PREFIX/share/ros2_macos_addons/nav2.files'
-  for n in \$(sed -n 's|^opt/\([^/]*\)/.*|\1|p' \$m | sort -u); do
-    grep -q \"^opt/\$n/share/licenses/\" \$m && [ -s \"$PREFIX/\$(grep -m1 \"^opt/\$n/share/licenses/\" \$m)\" ] || { echo \"opt/\$n: no licence\"; exit 1; }
+  names=\$(sed -n 's|^opt/\([^/]*\)/.*|\1|p' \"\$m\" | sort -u)
+  [ -n \"\$names\" ] || { echo \"no opt/ entries in \$m\"; exit 1; }
+  for n in \$names; do
+    grep -q \"^opt/\$n/share/licenses/\" \"\$m\" && [ -s \"$PREFIX/\$(grep -m1 \"^opt/\$n/share/licenses/\" \"\$m\")\" ] || { echo \"opt/\$n: no licence\"; exit 1; }
   done; echo ok"
 check "with the add-on, setup.bash still puts no opt/ directory on DYLD_LIBRARY_PATH" bash -c \
   "d=\$(/bin/bash -c 'source \"$PREFIX/setup.bash\"; printf %s \"\$DYLD_LIBRARY_PATH\"'); case \":\$d:\" in *\":$PREFIX/opt/\"*) echo \"\$d\" | tr : '\\n' | grep /opt/; false;; esac"
 check "THIRD_PARTY_LICENSES-nav2.md lists the add-on's libraries with version and licence" bash -c "
   f='$PREFIX/THIRD_PARTY_LICENSES-nav2.md'
-  for n in ompl ceres zeromq graphicsmagick tbb png; do grep -q \"^| \$n | [^|]* | [^|]* | \" \$f || { echo \"\$n missing from \$f\"; exit 1; }; done; echo ok"
+  for n in ompl ceres zeromq graphicsmagick tbb png; do grep -q \"^| \$n | [^|]* | [^|]* | \" \"\$f\" || { echo \"\$n missing from \$f\"; exit 1; }; done; echo ok"
 check "nothing in the add-on is, or links, SuiteSparse (CHOLMOD, SPQR, CXSparse...) or another GPL library" bash -c "
   m='$PREFIX/share/ros2_macos_addons/nav2.files'
-  ! grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd' \$m &&
-  ! { grep -E '\\.(dylib|so)\$' \$m | sed 's|^|$PREFIX/|' | tr '\\n' '\\0' | xargs -0 otool -L 2>/dev/null | grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd|libgmp|libreadline'; }"
+  test -s \"\$m\" && ! grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd' \"\$m\" &&
+  ! { grep -E '\\.(dylib|so)\$' \"\$m\" | sed 's|^|$PREFIX/|' | tr '\\n' '\\0' | xargs -0 otool -L 2>/dev/null | grep -iE 'cholmod|suitesparse|spqr|cxsparse|umfpack|libamd|colamd|libcamd|libgmp|libreadline'; }"
 check "Python: nav2_simple_commander, nav2_msgs, geographic_msgs, tf_transformations, bond, slam_toolbox" python3 -c "
 from nav2_simple_commander.robot_navigator import BasicNavigator
 from nav2_msgs.action import NavigateToPose, ComputePathToPose
