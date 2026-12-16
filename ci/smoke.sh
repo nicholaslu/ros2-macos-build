@@ -24,7 +24,7 @@ done
 # next to it: unpacked somewhere else, so the prefix has to be relocatable.
 work="$(mktemp -d "${TMPDIR:-/tmp}/ros2-smoke.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-zstd -dc "out/$name.tar.zst" | tar -xf - -C "$work"
+/usr/bin/tar -xf "out/$name.tar.xz" -C "$work"
 
 # A venv of its own, as a user would make (README, "Using the prefix"), with the build
 # tools too for --overlay: the smoke test's sandbox denies reading .venv, the build

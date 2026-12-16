@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Make a relocatable prefix from ws/install in out/<name>, check it, and archive
-# it as out/<name>.tar.zst.
+# it as out/<name>.tar.xz.
 #
 #   ./package.sh [name]          # default: ros2-<distro>-macos-<arch>
 set -euo pipefail
@@ -29,8 +29,8 @@ dep_args+=(--path-dep "graphviz=$ROOT/.deps/graphviz")
 "$PY" "$ROOT/tools/check_relocatable.py" "$OUT" \
   --forbid "$HOME" --forbid "$(brew --prefix)"
 
-# The release archive: <name>.tar.zst with <name>/ as its single top directory.
-ZSTD="$(command -v zstd || echo "$(brew --prefix)/bin/zstd")"
-rm -f "$OUT.tar.zst"
-tar -C "$(dirname "$OUT")" -cf - "$NAME" | "$ZSTD" -q -19 -T0 -o "$OUT.tar.zst"
-echo "archive: $OUT.tar.zst ($(du -h "$OUT.tar.zst" | cut -f1))"
+# The release archive: <name>.tar.xz with <name>/ as its single top directory. xz, not zstd: macOS's
+# own tar and the Finder open it (they need a zstd program for .tar.zst, which only Homebrew has).
+rm -f "$OUT.tar.xz"
+/usr/bin/tar -C "$(dirname "$OUT")" -cJf "$OUT.tar.xz" --options xz:compression-level=9,xz:threads=0 "$NAME"
+echo "archive: $OUT.tar.xz ($(du -h "$OUT.tar.xz" | cut -f1))"

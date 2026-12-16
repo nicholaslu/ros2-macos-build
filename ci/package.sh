@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package ws/install into out/<name>.tar.zst, check it, and write out/SHA256SUMS.txt.
+# Package ws/install into out/<name>.tar.xz, check it, and write out/SHA256SUMS.txt.
 #
 #   ci/package.sh [name]      # default: ros2-<slug>-macos-arm64, see ci/meta.sh
 set -euo pipefail
@@ -24,4 +24,4 @@ group "second relocatability check (runner paths)"
   --forbid /opt/homebrew --forbid /usr/local/Cellar --forbid /usr/local/opt
 endgroup
 
-(cd out && shasum -a 256 "$name.tar.zst" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+(cd out && shasum -a 256 "$name.tar.xz" > SHA256SUMS.txt && cat SHA256SUMS.txt)
