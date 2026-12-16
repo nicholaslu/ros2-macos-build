@@ -483,28 +483,40 @@ class Packager:
                 count += 1
         log(f"cleared the build Python from {count} setup scripts")
 
-    def drop_vendor_library_paths(self):
-        """ament's *_vendor packages put opt/<vendor>/lib on DYLD_LIBRARY_PATH (environment/
-        vendor_package.{dsv,sh}). Here every vendored library is found through rpaths, and dyld
-        looks a library up on DYLD_LIBRARY_PATH by file name, whatever path a program links it
-        by: libzstd, liblz4, libsqlite3 or libfreetype from the prefix would replace Homebrew's
-        in every program started from a shell that sourced it. Their PATH entries stay."""
+    def drop_vendor_library_paths(self, only=None):
+        """ament's *_vendor packages put opt/<vendor>/lib on DYLD_LIBRARY_PATH: environment/
+        vendor_package.{dsv,sh} (Jazzy and later) or environment/<pkg>_library_path.{dsv,sh}
+        (Humble's yaml_cpp_vendor, rviz_ogre_vendor, rviz_assimp_vendor). Here every vendored
+        library is found through rpaths, and dyld looks a library up on DYLD_LIBRARY_PATH by file
+        name, whatever path a program links it by: libzstd, liblz4, libsqlite3 or libfreetype from
+        the prefix would replace Homebrew's in every program started from a shell that sourced it.
+        Only entries under opt/ go (a package's own lib/ entry stays); PATH entries stay.
+        only: the prefix-relative files that may be changed (an add-on's own; the core's stay)."""
         count = 0
         share = os.path.join(self.out, "share")
+        dsv_line = re.compile(r"^prepend-non-duplicate;DYLD_LIBRARY_PATH;opt/[^\n]*\n?", re.M)
+        # Jazzy: `if [ -d "<dir>" ]; then` / the prepend / `fi`; the whole block goes.
+        sh_block = re.compile(r'\nif \[ -d "[^"]*/opt/[^"]*" \]; then\n  ament_prepend_unique_value DYLD_LIBRARY_PATH [^\n]*\nfi\n')
+        # Humble: the prepend inside an if/else on uname; it becomes a no-op so the if stays valid.
+        sh_line = re.compile(r'^(\s*)ament_prepend_unique_value DYLD_LIBRARY_PATH "[^"]*/opt/[^"]*"[ \t]*$', re.M)
         for pkg in sorted(os.listdir(share)):
-            for ext in ("dsv", "sh"):
-                path = os.path.join(share, pkg, "environment", "vendor_package." + ext)
-                if not os.path.isfile(path):
+            env = os.path.join(share, pkg, "environment")
+            if not os.path.isdir(env):
+                continue
+            for name in sorted(os.listdir(env)):
+                ext = name.rsplit(".", 1)[-1]
+                path = os.path.join(env, name)
+                rel = os.path.relpath(path, self.out)
+                if ext not in ("dsv", "sh") or not os.path.isfile(path) or (only is not None and rel not in only):
                     continue
                 with open(path) as f:
                     text = f.read()
                 if ext == "dsv":
-                    new = "".join(l for l in text.splitlines(True) if ";DYLD_LIBRARY_PATH;" not in l)
+                    new = dsv_line.sub("", text)
                 else:
-                    new = re.sub(r'\nif \[ -d "[^"]*" \]; then\n  ament_prepend_unique_value DYLD_LIBRARY_PATH [^\n]*\nfi\n',
-                                 "\n", text)
-                if "DYLD_LIBRARY_PATH" in new:
-                    self.errors.append(f"{os.path.relpath(path, self.out)}: DYLD_LIBRARY_PATH left")
+                    new = sh_line.sub(r"\1:  # DYLD_LIBRARY_PATH entry taken out (tools/package.py)", sh_block.sub("\n", text))
+                if re.search(r"DYLD_LIBRARY_PATH[;\s\"]+(?:\$AMENT_CURRENT_PREFIX/)?opt/", new):
+                    self.errors.append(f"{rel}: DYLD_LIBRARY_PATH to opt/ left")
                 if new != text:
                     with open(path, "w") as f:
                         f.write(new)
