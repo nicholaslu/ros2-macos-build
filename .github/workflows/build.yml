@@ -17,8 +17,10 @@ on:
         type: boolean
         default: false
 
+# Read-only by default: the build runs third-party build scripts and pip packages. Only the
+# release job (and the bot's report job) get write access, and only for what they do.
 permissions:
-  contents: write
+  contents: read
 
 # A newer push to a branch or pull request replaces the build in progress; a tag build
 # (which publishes a release) is never cancelled.
@@ -40,9 +42,13 @@ jobs:
     timeout-minutes: 350
     outputs:
       archive: ${{ steps.meta.outputs.archive }}
+      release: ${{ steps.meta.outputs.release }}
+      name: ${{ steps.meta.outputs.name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
       # Every name and label used below comes from the tag (on a tag build) or from
       # the repos file's pin (on a branch build); ci/meta.sh fails on a tag that
@@ -84,7 +90,7 @@ jobs:
       # bot/* builds fall back to main's caches, so they build .deps from scratch.
       - name: Restore .deps
         id: deps-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: ${{ steps.key.outputs.paths }}
           key: ${{ steps.key.outputs.key }}
@@ -94,7 +100,7 @@ jobs:
 
       - name: Save .deps
         if: steps.deps-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: ${{ steps.key.outputs.paths }}
           key: ${{ steps.key.outputs.key }}
@@ -123,7 +129,7 @@ jobs:
           fi
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: ${{ steps.meta.outputs.archive }}
           path: |
@@ -135,7 +141,7 @@ jobs:
 
       - name: Upload logs of a failed build
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: logs-${{ steps.meta.outputs.slug }}
           path: |
@@ -152,17 +158,15 @@ jobs:
           UPSTREAM: ${{ steps.meta.outputs.upstream }}
           ARCHIVE: ${{ steps.meta.outputs.archive }}
           SLUG: ${{ steps.meta.outputs.slug }}
-        run: ci/release-notes.sh | tee RELEASE_NOTES.md
+        run: ci/release-notes.sh | tee out/RELEASE_NOTES.md
 
-      - name: Release
+      - name: Upload release notes
         if: steps.meta.outputs.release == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
-          name: ${{ steps.meta.outputs.name }}
-          body_path: RELEASE_NOTES.md
-          files: |
-            out/*.tar.xz
-            out/SHA256SUMS.txt
+          name: release-notes
+          path: out/RELEASE_NOTES.md
+          if-no-files-found: error
 
   # An add-on is built on the core archive of this run, as a user would build on the one they
   # downloaded: unpacked into a path with a space, colcon overlay, then packaged as an archive
@@ -179,7 +183,9 @@ jobs:
       CORE_ARCHIVE: ${{ needs.build.outputs.archive }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Resolve build metadata
         id: meta
@@ -200,7 +206,7 @@ jobs:
         run: ADDON=1 ci/setup.sh
 
       - name: Download the core archive
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           name: ${{ needs.build.outputs.archive }}
           path: out
@@ -222,7 +228,7 @@ jobs:
 
       - name: Restore .deps
         id: deps-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: ${{ steps.key.outputs.paths }}
           key: ${{ steps.key.outputs.key }}
@@ -232,7 +238,7 @@ jobs:
 
       - name: Save .deps
         if: steps.deps-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
           path: ${{ steps.key.outputs.paths }}
           key: ${{ steps.key.outputs.key }}
@@ -257,7 +263,7 @@ jobs:
           fi
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: ${{ steps.meta.outputs.addon_archive }}
           path: |
@@ -268,7 +274,7 @@ jobs:
 
       - name: Upload logs of a failed build
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: logs-${{ steps.meta.outputs.slug }}-nav2
           path: |
@@ -278,14 +284,30 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      # The release was made by the core job (this job needs it); the add-on's files join it.
-      - name: Attach to the release
-        if: steps.meta.outputs.release == 'true'
-        uses: softprops/action-gh-release@v2
+  # Publishes a tag build once the core, every add-on and the smoke tests passed. The only job with
+  # write access to the repository; it runs no build code, only gh with the files built above.
+  release:
+    needs: [build, addon-nav2]
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the archives and release notes
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
-          files: |
-            out/${{ steps.meta.outputs.addon_archive }}.tar.xz
-            out/${{ steps.meta.outputs.addon_sums }}
+          path: out
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.build.outputs.name }}
+        run: |
+          set -euo pipefail
+          ls -l out
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$NAME" --notes-file out/RELEASE_NOTES.md out/*.tar.xz out/SHA256SUMS*.txt
 
   # Only for the ROS release bot (ros-release-bot.yml on main), which commits an
   # updated repos file to bot/<tag> and starts this workflow on it. Opens the pull
@@ -301,7 +323,9 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Open the pull request
         env:
