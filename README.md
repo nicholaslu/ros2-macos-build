@@ -223,6 +223,11 @@ source ~/ros2-venv/bin/activate
 source <prefix>/setup.zsh          # or setup.bash
 ```
 
+Unpack the archive with `tar`, not by double-clicking it in the Finder: the Finder copies the
+quarantine flag a browser puts on downloads to every unpacked file, and Gatekeeper then stops
+the prefix's programs (ad hoc signed, not notarized) with an "Apple could not verify" dialog.
+`xattr -dr com.apple.quarantine <prefix>` clears it.
+
 To build your own workspace on top, also install `requirements-build.txt` into
 that venv, then `colcon build` as usual: the prefix carries the headers and CMake
 configs of everything it ships, including Qt 6 and OpenCV.

@@ -4,8 +4,9 @@
 #   tools/smoke_test.sh <prefix> <python venv> [--gui] [--overlay]
 #
 # The tests run under sandbox-exec with reads denied for Homebrew (except the
-# Python the venv was made from and the formulae it links), the build tree,
-# and any other ROS install on this machine, and with DYLD_LIBRARY_PATH unset:
+# Python the venv was made from and the formulae it links), the build tree, and
+# the directories in SMOKE_DENY (colon-separated: another ROS install on this
+# machine, its venv), and with DYLD_LIBRARY_PATH unset:
 # whatever the prefix still needed from those places fails to load here.
 # --gui also starts rviz2 for a few seconds (opens a window).
 # --overlay also builds tools/overlay (messages, C++ and Python nodes, OpenCV,
@@ -40,13 +41,16 @@ if [[ "$PY_REAL" == "$BREW"/* && -n "$PY_FORMULA" ]]; then
   done
 fi
 
+# Other places on this machine the prefix must not lean on (another ROS install, a source build,
+# its venv): SMOKE_DENY, colon-separated. Unreadable during the tests, like Homebrew.
+deny_extra=""
+IFS=: read -r -a _deny <<< "${SMOKE_DENY:-}"
+for d in ${_deny[@]+"${_deny[@]}"}; do [[ -n "$d" ]] && deny_extra+="(subpath \"$(cd "$d" 2>/dev/null && pwd -P || echo "$d")\") "; done
 PROFILE="$(mktemp -t ros2-smoke).sb"
 cat > "$PROFILE" <<EOF
 (version 1)
 (allow default)
-(deny file-read* (subpath "$BREW") (subpath "$ROOT/ws") (subpath "$ROOT/.venv") (subpath "$ROOT/.deps") (subpath "$HOME/Developer/ros2_jazzy")
-                 (subpath "$HOME/Developer/pyside2") (subpath "$HOME/Developer/.jazzy")
-                 (subpath "$HOME/Developer/jazzy_ws"))
+(deny file-read* (subpath "$BREW") (subpath "$ROOT/ws") (subpath "$ROOT/.venv") (subpath "$ROOT/.deps") $deny_extra)
 (allow file-read* $allow)
 (allow file-read-metadata (literal "$BREW") (literal "$BREW/opt") (literal "$BREW/Cellar"))
 EOF
@@ -133,6 +137,18 @@ q = [f for _, _, fs in os.walk(p + "/opt/qt6/share/licenses") for f in fs]
 assert any("LGPL-3.0" in f for f in q), q
 print(len(rows), "libraries with licence texts")
 '
+
+# Users source the prefix from zsh (macOS's default shell) as often as from bash: either must
+# be silent (an environment hook's glob that matches nothing is an error in zsh, for example).
+check "setup.zsh and setup.bash source without messages" bash -c \
+  "out=\$( { /bin/zsh -c 'source \"\$PREFIX/setup.zsh\"'; /bin/bash -c 'source \"\$PREFIX/setup.bash\"'; } 2>&1 ); [ -z \"\$out\" ] || { echo \"\$out\"; false; }"
+# The libraries the prefix ships in opt/ (OpenSSL, Boost, OpenCV, ...) are found through
+# rpaths. On DYLD_LIBRARY_PATH they would replace same-named libraries of every program started
+# from the shell that sourced the prefix: Homebrew's Python then fails to `import ssl`.
+check "setup.bash puts no opt/ directory on DYLD_LIBRARY_PATH" bash -c \
+  "d=\$(/bin/bash -c 'source \"\$PREFIX/setup.bash\"; printf %s \"\$DYLD_LIBRARY_PATH\"'); case \":\$d:\" in *\":\$PREFIX/opt/\"*) echo \"\$d\" | tr : '\\n' | grep /opt/; false;; esac"
+check "Python's ssl module loads with the prefix sourced" bash -c \
+  "source \"\$PREFIX/setup.bash\"; python3 -c 'import ssl; print(ssl.OPENSSL_VERSION)'"
 
 ros2 run demo_nodes_cpp talker > talker.log 2>&1 & tp=$!
 check "C++ talker -> topic echo" limit 20 ros2 topic echo --once /chatter std_msgs/msg/String

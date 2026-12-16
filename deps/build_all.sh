@@ -5,8 +5,9 @@
 #   deps/build_all.sh [name...]     # default: all
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# pyside6 last: it builds against qt6.
-ALL=(tinyxml2 eigen pybind11 orocos_kdl bullet openssl lz4 zstd libyaml yaml-cpp googletest freetype assimp opencv icons graphviz qt6 pyside6)
+# deps/list.sh: every prefix, in build order.
+source "$HERE/list.sh"
+ALL=("${DEPS_ALL[@]}")
 for d in "${@:-${ALL[@]}}"; do
   echo "=== $d"
   start=$SECONDS
