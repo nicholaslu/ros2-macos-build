@@ -59,8 +59,13 @@ into `~/ros2/<distro>`, makes a venv there with the release's Python requirement
 | `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
 
 By hand: each release is tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
-`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` plus `SHA256SUMS.txt`; macOS's own `tar` and the
-Finder open it.
+`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` plus `SHA256SUMS.txt`. Unpack it with `tar`
+in a terminal, not by double-clicking it in the Finder: a browser marks what it downloads with
+macOS's quarantine flag, the Finder's Archive Utility copies the flag to every file it unpacks,
+and Gatekeeper then stops each program of the prefix (they are ad hoc signed, not notarized)
+with an "Apple could not verify" dialog, the program waiting until it is dismissed. `tar` does
+not copy the flag, and `install.sh` downloads with curl, which sets none. Unpacked it in the
+Finder already? `xattr -dr com.apple.quarantine <prefix>` clears the flag.
 
 ```
 shasum -a 256 -c SHA256SUMS.txt
