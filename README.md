@@ -24,7 +24,7 @@ that `ros2_macos.repos` does not list.
 deps/build_all.sh        # third-party C/C++ dependencies from source into .deps/
 ./prepare.sh             # vcs import into ws/src, apply patches/
 ./build.sh               # colcon build into ws/install (merged, copied, Release)
-./package.sh             # relocatable prefix in out/, checks it, out/<name>.tar.zst
+./package.sh             # relocatable prefix in out/, checks it, out/<name>.tar.xz
 ```
 
 ### Third-party dependencies
@@ -110,7 +110,7 @@ run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all
 
 | Script | What it does |
 |---|---|
-| `ci/setup.sh` | `brew install` of `python@3.14`, `llvm`, `zstd` (those not yet installed), then `setup_venv.sh` |
+| `ci/setup.sh` | `brew install` of `python@3.14`, `llvm`, `zstd` (for `deps/icons`) (those not yet installed), then `setup_venv.sh` |
 | `ci/key.sh` | the cache key of `.deps/` (below) |
 | `ci/deps.sh` | `deps/build_all.sh` for the prefixes of `.deps/` that are missing or stale |
 | `ci/workspace.sh` | `prepare.sh` and `build.sh`, in an environment without Homebrew on `PATH` |
@@ -138,7 +138,7 @@ any Mach-O depends on anything but macOS or the prefix, or a run-time text file 
 date is the `# ros2-release:` pin of `ros2_macos.repos` (the build fails if they differ; the
 optional `-<build>` is for respins of the same upstream release). CI builds the tag and
 publishes a GitHub release named after the upstream release, with
-`ros2-lyrical-<YYYYMMDD>[-<build>]-macos-arm64.tar.zst` and `SHA256SUMS.txt`. Other builds
+`ros2-lyrical-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` and `SHA256SUMS.txt`. Other builds
 upload the same files as a workflow artifact. The release bot on `main` proposes new
 upstream releases as pull requests.
 
@@ -173,8 +173,8 @@ the venv's Python), the build tree and other ROS installs unreadable.
 |---|---|
 | Build | from scratch on a Mac mini (M4, 16 GB, macOS 27.2.1, Xcode 27.2), 5 parallel jobs: dependencies from source in 15 min; then 373 packages, 0 failures, nothing skipped, in 26 min |
 | `check_relocatable.py` | 867 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix unpacked from the `.tar.zst` in a path with a space, fresh Python 3.14 venv | 17/17, twice; not yet tried on a second Mac |
-| Size | prefix 648 MB, `.tar.zst` 81 MB |
+| `smoke_test.sh --gui --overlay`, prefix unpacked from the archive in a path with a space, fresh Python 3.14 venv | 17/17, twice; not yet tried on a second Mac |
+| Size | prefix 648 MB, `.tar.zst` 81 MB (now `.tar.xz`, about 10% smaller) |
 
 Checked: rclpy, `ros2` CLI and `ros2 launch`, C++↔C++ and C++↔Python pub/sub, rosbag2
 record/info, tf2, rqt plugin discovery (Python and C++ plugins), loading and running

@@ -41,7 +41,7 @@ the version \`apt install\` gives on Ubuntu), and the omission of \`rosidl_rust\
 
 \`\`\`
 shasum -a 256 -c SHA256SUMS.txt
-tar -xf ${ARCHIVE}.tar.zst        # needs zstd
+tar -xf ${ARCHIVE}.tar.xz
 python${minor} -m venv ~/ros2-venv
 ~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the \`${DISTRO}\` branch
 source ~/ros2-venv/bin/activate
@@ -53,7 +53,7 @@ built for its ABI. See the \`${DISTRO}\` branch's README, "Using the prefix".
 
 ## Assets
 
-- \`${ARCHIVE}.tar.zst\`: the prefix, with Qt, OpenCV, PySide6, Bullet, OpenSSL and the
+- \`${ARCHIVE}.tar.xz\`: the prefix, with Qt, OpenCV, PySide6, Bullet, OpenSSL and the
   headers and CMake files of each, so workspaces can be built on top of it.
 - \`SHA256SUMS.txt\`: checksum of the archive.
 

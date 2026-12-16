@@ -124,7 +124,7 @@ jobs:
         with:
           name: ${{ steps.meta.outputs.archive }}
           path: |
-            out/*.tar.zst
+            out/*.tar.xz
             out/SHA256SUMS.txt
           if-no-files-found: error
           # Already compressed.
@@ -156,7 +156,7 @@ jobs:
           name: ${{ steps.meta.outputs.name }}
           body_path: RELEASE_NOTES.md
           files: |
-            out/*.tar.zst
+            out/*.tar.xz
             out/SHA256SUMS.txt
 
   # Only for the ROS release bot (ros-release-bot.yml on main), which commits an
