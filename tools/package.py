@@ -160,8 +160,12 @@ class Packager:
 
         Like an apt -dev package it brings headers and CMake/pkg-config files, so
         overlays can build against it. A pseudo-package in colcon's index puts it
-        on CMAKE_PREFIX_PATH, PKG_CONFIG_PATH and DYLD_LIBRARY_PATH when the
-        prefix's setup script is sourced, as ament's vendor packages do. With on_path
+        on CMAKE_PREFIX_PATH and PKG_CONFIG_PATH when the prefix's setup script is
+        sourced. Not on DYLD_LIBRARY_PATH: everything in the prefix finds these
+        libraries through rpaths, overlays get rpaths to them (the ament hook above),
+        and dyld looks a library up there by file name, whatever path a program links
+        it by, so OpenSSL's libssl.3.dylib (say) would replace Homebrew's in every
+        program started from that shell (Homebrew's Python: `import ssl` fails). With on_path
         its bin/ goes on PATH too (programs other packages run, like Graphviz's dot);
         not by default, so e.g. OpenSSL's and Qt's tools do not shadow the user's.
         """
@@ -178,9 +182,6 @@ class Packager:
         for sub in ("lib", "share"):
             if os.path.isdir(os.path.join(target, sub, "pkgconfig")):
                 lines.append(f"prepend-non-duplicate;PKG_CONFIG_PATH;opt/{name}/{sub}/pkgconfig")
-        if os.path.isdir(os.path.join(target, "lib")):
-            # Overlays' installed binaries carry no rpath to opt/<name>/lib.
-            lines.append(f"prepend-non-duplicate;DYLD_LIBRARY_PATH;opt/{name}/lib")
         if on_path:
             lines.append(f"prepend-non-duplicate;PATH;opt/{name}/bin")
         pkg = f"{name}_macos_dep"
@@ -482,6 +483,34 @@ class Packager:
                 count += 1
         log(f"cleared the build Python from {count} setup scripts")
 
+    def drop_vendor_library_paths(self):
+        """ament's *_vendor packages put opt/<vendor>/lib on DYLD_LIBRARY_PATH (environment/
+        vendor_package.{dsv,sh}). Here every vendored library is found through rpaths, and dyld
+        looks a library up on DYLD_LIBRARY_PATH by file name, whatever path a program links it
+        by: libzstd, liblz4, libsqlite3 or libfreetype from the prefix would replace Homebrew's
+        in every program started from a shell that sourced it. Their PATH entries stay."""
+        count = 0
+        share = os.path.join(self.out, "share")
+        for pkg in sorted(os.listdir(share)):
+            for ext in ("dsv", "sh"):
+                path = os.path.join(share, pkg, "environment", "vendor_package." + ext)
+                if not os.path.isfile(path):
+                    continue
+                with open(path) as f:
+                    text = f.read()
+                if ext == "dsv":
+                    new = "".join(l for l in text.splitlines(True) if ";DYLD_LIBRARY_PATH;" not in l)
+                else:
+                    new = re.sub(r'\nif \[ -d "[^"]*" \]; then\n  ament_prepend_unique_value DYLD_LIBRARY_PATH [^\n]*\nfi\n',
+                                 "\n", text)
+                if "DYLD_LIBRARY_PATH" in new:
+                    self.errors.append(f"{os.path.relpath(path, self.out)}: DYLD_LIBRARY_PATH left")
+                if new != text:
+                    with open(path, "w") as f:
+                        f.write(new)
+                    count += 1
+        log(f"took DYLD_LIBRARY_PATH out of {count} vendor environment hooks")
+
     def fix_build_paths(self):
         """Make CMake and pkg-config files independent of where the build ran.
 
@@ -578,6 +607,7 @@ def main():
     p.sign()
     p.fix_shebangs()
     p.fix_build_paths()
+    p.drop_vendor_library_paths()
     p.add_overlay_rpath_hook()
     # The PySide2 packages are shipped from --python-site: their texts must come with them.
     p.check_licenses(["pyside2"] if a.python_site else [])

@@ -84,8 +84,11 @@ Homebrew's `llvm` (libclang for the Shiboken generator; not shipped).
 
 Like Ubuntu's packages, the prefix is built for one Python minor version: the one
 Ubuntu ships for the distro (Jazzy → Ubuntu 24.04 → **3.12**; Humble → 22.04 →
-3.10). `setup_venv.sh` picks it from the `# ros2-release:` pin. Its 125 extension
-modules are compiled for that ABI, and against NumPy 2.
+3.10). `setup_venv.sh` picks it from the `# ros2-release:` pin. Its extension
+modules are compiled for that ABI, and against NumPy 1.26 (Ubuntu 22.04 ships 1.21.5; 1.26.4 is the newest 1.x; see
+`requirements-build.txt`). Modules built against NumPy 1.x do not load with NumPy 2, so
+keep the venv's numpy at the `requirements-runtime.txt` pin: a `pip install` that pulls
+in NumPy 2 breaks the message packages' Python support.
 
 PySide2 5.15 was never released for Python > 3.10 or for Apple silicon;
 `deps/pyside2/build.sh` builds 5.15.16 with Debian's patch series (the same
@@ -208,6 +211,11 @@ python3.12 -m venv ~/ros2-venv    # the distro's Python: python3.10 for Humble
 source ~/ros2-venv/bin/activate
 source <prefix>/setup.zsh          # or setup.bash
 ```
+
+Unpack the archive with `tar`, not by double-clicking it in the Finder: the Finder copies the
+quarantine flag a browser puts on downloads to every unpacked file, and Gatekeeper then stops
+the prefix's programs (ad hoc signed, not notarized) with an "Apple could not verify" dialog.
+`xattr -dr com.apple.quarantine <prefix>` clears it.
 
 To build your own workspace on top, also install `requirements-build.txt` into
 that venv, then `colcon build` as usual: the prefix carries the headers and CMake
