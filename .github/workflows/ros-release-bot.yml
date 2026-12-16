@@ -22,10 +22,9 @@ on:
         type: boolean
         default: false
 
+# Read-only by default; the check job, which pushes, asks for the rest.
 permissions:
-  contents: write       # push bot/* branches
-  actions: write        # start build.yml on them
-  pull-requests: read   # look for earlier bot pull requests
+  contents: read
 
 jobs:
   # The distros this repository builds are the branches that exist: a distro that has
@@ -57,6 +56,10 @@ jobs:
     needs: branches
     if: ${{ needs.branches.outputs.distros != '[]' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push bot/* branches
+      actions: write        # start build.yml on them
+      pull-requests: read   # look for earlier bot pull requests
     strategy:
       fail-fast: false
       matrix:
@@ -66,12 +69,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout bot script
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           path: bot
+          persist-credentials: false
 
+      # Keeps its credentials: the last step pushes the bot branch from this checkout.
       - name: Checkout ${{ matrix.distro }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           ref: ${{ matrix.distro }}
           path: distro
