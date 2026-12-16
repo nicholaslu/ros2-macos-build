@@ -25,6 +25,7 @@ What it does (README, "Add-ons"):
 
 Run tools/check_relocatable.py on <out>/<top> (the combined prefix) afterwards.
 """
+from concurrent.futures import ThreadPoolExecutor
 import argparse
 import hashlib
 import os
@@ -146,13 +147,13 @@ class AddonPackager(package.Packager):
                 with open(path, encoding="utf-8") as f:
                     text = f.read()
                 new = re.sub(r"(\$\{\w+_DIR\}/(?:\.\./)+)" + re.escape(rest) + "/", r"\1", text)
-                for i, piece in enumerate([head] + middle):
-                    # The first piece is absolute; a middle one was made relative to the package's
-                    # share directory like the last, so it is ${<pkg>_DIR}/../../<piece> or bare.
-                    item = re.escape(piece) if i == 0 else r"(?:\$\{\w+_DIR\}/(?:\.\./)+)?" + re.escape(piece)
-                    # `;item` goes; an item first in its list (`"item;`) takes the separator after it with it.
-                    new = re.sub(r";" + item + r"(?=[;\"])", "", new)
-                    new = re.sub(r"\"" + item + r"(;|(?=\"))", '"', new)
+                # The pieces before the last stand in the list one after the other: the first one
+                # absolute, each middle one made relative to the package's share directory like the
+                # last (${<pkg>_DIR}/../../<piece>) or bare. Only that run goes, never an equal item
+                # elsewhere. `;run` goes; a run first in its list (`"run;`) takes the separator after it.
+                run = re.escape(head) + "".join(r";(?:\$\{\w+_DIR\}/(?:\.\./)+)?" + re.escape(m) for m in middle)
+                new = re.sub(r";" + run + r"(?=[;\"])", "", new)
+                new = re.sub(r"\"" + run + r"(;|(?=\"))", '"', new)
                 if new != text:
                     with open(path, "w", encoding="utf-8") as f:
                         f.write(new)
@@ -167,7 +168,9 @@ class AddonPackager(package.Packager):
         while self.queue:
             batch = [p for p in dict.fromkeys(self.queue) if p not in done]
             self.queue = []
-            for info in map(macho.read, batch):
+            with ThreadPoolExecutor(8) as pool:
+                infos = list(pool.map(macho.read, batch))
+            for info in infos:
                 self.binaries[info.path] = info
             for path in batch:
                 done.add(path)
@@ -232,6 +235,7 @@ def main():
     p.sign()
     p.fix_shebangs()
     p.fix_build_paths()
+    p.drop_vendor_library_paths(only=set(p.new_files))
     p.fix_parent_prefix_paths()
     p.fix_spaces_in_exports()
     if p.errors:

@@ -510,18 +510,19 @@ class Packager:
                 count += 1
         log(f"cleared the build Python from {count} setup scripts")
 
-    def drop_vendor_library_paths(self):
+    def drop_vendor_library_paths(self, only=None):
         """ament's *_vendor packages put opt/<vendor>/lib on DYLD_LIBRARY_PATH (environment/
         vendor_package.{dsv,sh}). Here every vendored library is found through rpaths, and dyld
         looks a library up on DYLD_LIBRARY_PATH by file name, whatever path a program links it
         by: libzstd, liblz4, libsqlite3 or libfreetype from the prefix would replace Homebrew's
-        in every program started from a shell that sourced it. Their PATH entries stay."""
+        in every program started from a shell that sourced it. Their PATH entries stay.
+        only: the prefix-relative files that may be changed (an add-on's own; the core's stay)."""
         count = 0
         share = os.path.join(self.out, "share")
         for pkg in sorted(os.listdir(share)):
             for ext in ("dsv", "sh"):
                 path = os.path.join(share, pkg, "environment", "vendor_package." + ext)
-                if not os.path.isfile(path):
+                if not os.path.isfile(path) or (only is not None and os.path.relpath(path, self.out) not in only):
                     continue
                 with open(path) as f:
                     text = f.read()
