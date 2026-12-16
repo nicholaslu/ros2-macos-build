@@ -187,8 +187,17 @@ jobs:
         run: |
           set -euo pipefail
           ls -l out
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$NAME" --notes-file out/RELEASE_NOTES.md out/*.tar.xz out/SHA256SUMS*.txt
+          # A rerun after an upload failed halfway finds the release already there:
+          # bring its title and notes up to date and replace the assets.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "$NAME" --notes-file out/RELEASE_NOTES.md
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
+              out/*.tar.xz out/SHA256SUMS*.txt
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "$NAME" --notes-file out/RELEASE_NOTES.md out/*.tar.xz out/SHA256SUMS*.txt
+          fi
 
   # Only for the ROS release bot (ros-release-bot.yml on main), which commits an
   # updated repos file to bot/<tag> and starts this workflow on it. Opens the pull
