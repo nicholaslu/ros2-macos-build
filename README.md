@@ -109,7 +109,7 @@ run):
 
 | Archive | Contents | Ubuntu |
 |---|---|---|
-| `ros2-lyrical-ros-base-<date>-macos-arm64.tar.xz` | the packages of the `ros_base` metapackage of [ros2/variants](https://github.com/ros2/variants) (`ros_core`, `rosbag2`, `geometry2`, `kdl_parser`, `urdf`, `robot_state_publisher`, ...) and their run-time closure (`depend`, `exec_depend`, `build_export_depend`, `buildtool_export_depend`, and the RMW implementations a `group_depend` names), with headers and CMake files so workspaces can be built on it; of the third-party prefixes only what that closure needs (@THIRDPARTY@) | `ros-lyrical-ros-base` |
+| `ros2-lyrical-ros-base-<date>-macos-arm64.tar.xz` | the packages of the `ros_base` metapackage of [ros2/variants](https://github.com/ros2/variants) (`ros_core`, `rosbag2`, `geometry2`, `kdl_parser`, `urdf`, `robot_state_publisher`, ...) and their run-time closure (`depend`, `exec_depend`, `build_export_depend`, `buildtool_export_depend`, and the RMW implementations a `group_depend` names), with headers and CMake files so workspaces can be built on it; of the third-party prefixes only what that closure needs (Bullet, Eigen, Graphviz's `dot` for `tf2_tools`, OpenSSL, TinyXML-2, and the libraries of the `*_vendor` packages and `deps/` it links: orocos_kdl, lz4, zstd, libyaml, yaml-cpp, googletest) | `ros-lyrical-ros-base` |
 | `ros2-lyrical-<date>-macos-arm64.tar.xz` | everything the build has: ros-base plus RViz, rqt, the demos, the image pipeline, OpenCV, Qt 6, PySide6, ... | `ros-lyrical-desktop` |
 
 `tools/rosbase.py` computes the ros-base file list from the build's own records
@@ -120,7 +120,8 @@ left out. `variants/` holds the `package.xml` of `ros_core` and `ros_base` at th
 releases for the pinned release (`# ros2-variants:` in `ros2_macos.repos`; `tools/fetch_variants.sh` fetches
 them: they are not in `ros2.repos`). ros-base has no demos (`demo_nodes_cpp` is in desktop on Ubuntu too).
 
-@SIZES@
+Sizes of the `release-lyrical-20260807` build: ros-base 218 packages, 218 MB unpacked, 18 MB archive; desktop 390
+packages, 642 MB unpacked, 64 MB archive (Python 3.14).
 
 Use one of the two prefixes, not both in one directory (each has its own `THIRD_PARTY_LICENSES.md`, rosdep
 rules and `core.info`). Both carry the Python requirements they need, so an installer needs no checkout:
@@ -150,9 +151,9 @@ needs `requirements-ros-base.txt` and that.
 really missing: not Homebrew's Eigen or OpenCV next to the prefix's own, and no failure on a ROS package or a
 `python3-*` key that has no macOS rule. Each archive has `share/ros2_macos/rosdep/<distro>.yaml` that maps every key it
 provides to `osx: []` (nothing to install): its ROS packages and the metapackages, the system keys of the
-third-party prefixes it contains (`tools/rosdep-keys/<name>.txt`: `eigen`, `libopencv-dev`, `boost`,
-`libboost-*-dev`, `tinyxml2`, `bullet`, `openssl`, `libssl-dev`, `libogg`, `libtheora`, `sdl2`, `qt6-base-dev`,
-`libqt6-*`, `graphviz`, ...), the keys of the libraries the `*_vendor` packages in it install
+third-party prefixes it contains (`tools/rosdep-keys/<name>.txt`: `eigen`, `libopencv-dev`,
+`tinyxml2`, `bullet`, `openssl`, `libssl-dev`, `pybind11-dev`, `liborocos-kdl-dev`, `liblz4-dev`, `libzstd-dev`,
+`libyaml-dev`, `gtest`, `freetype`, `assimp`, `qt6-base-dev`, `libqt6-*`, `python3-pyside6`, `graphviz`, ...), the keys of the libraries the `*_vendor` packages in it install
 (`tools/rosdep-vendor-keys.txt`: `yaml-cpp`, `spdlog`, `libconsole-bridge-dev`, ...) and the `python3-*` keys of the
 packages in its requirements file (`tools/rosdep-python-keys.txt`). It differs per archive: ros-base has no OpenCV,
 Qt, matplotlib.
