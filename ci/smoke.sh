@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run tools/smoke_test.sh on the packaged prefix, with the overlay build.
 #
-#   ci/smoke.sh [name] [--gui]
+#   ci/smoke.sh [name] [--gui]       # the desktop archive
+#   ci/smoke.sh [name] --ros-base    # the ros-base archive (name defaults to its own)
 #
 # --gui also starts rviz2 (needs a window server and OpenGL: not known to work on
 # GitHub's runners, so the workflow only passes it when asked to).
@@ -12,13 +13,21 @@ cd "$CI_ROOT"
 
 name=""
 args=(--overlay)
+variant=desktop
+requirements=requirements-build.txt   # includes requirements-runtime.txt
 for arg in "$@"; do
   case "$arg" in
     --gui) args+=(--gui) ;;
+    --ros-base) variant=ros-base; requirements=requirements-ros-base.txt; args+=(--variant ros-base) ;;
     *) name="$arg" ;;
   esac
 done
-[[ -n "$name" ]] || name="$(ci/meta.sh | sed -n 's/^archive=//p')"
+if [[ -z "$name" ]]; then
+  if [[ "$variant" == ros-base ]]; then name="$(ci/meta.sh | sed -n 's/^rosbase_archive=//p')"; else name="$(ci/meta.sh | sed -n 's/^archive=//p')"; fi
+fi
+
+# The requirements-*.txt files agree with each other (same pins, ros-base is a subset of runtime).
+.venv/bin/python3 tools/check_requirements.py
 
 # Start from the archive, as a user would, not from the directory package.sh left
 # next to it: unpacked somewhere else, so the prefix has to be relocatable.
@@ -26,12 +35,16 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/ros2-smoke.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 /usr/bin/tar -xf "out/$name.tar.xz" -C "$work"
 
-# A venv of its own, as a user would make (README, "Using the prefix"), with the build
-# tools too for --overlay: the smoke test's sandbox denies reading .venv, the build
+# A venv of its own, as a user would make (README, "Using the prefix"), from the archive's
+# requirements file (requirements-ros-base.txt for ros-base) with the build tools too for --overlay: the smoke test's sandbox denies reading .venv, the build
 # environment, so that the prefix cannot lean on it.
 minor="$(python_minor)"
 "$(brew --prefix "python@$minor")/bin/python$minor" -m venv "$work/venv"
 "$work/venv/bin/python" -m pip install -q --upgrade pip
-"$work/venv/bin/python" -m pip install -q -r requirements-build.txt
+"$work/venv/bin/python" -m pip install -q -r "$requirements" -r requirements-build-only.txt
 
 tools/smoke_test.sh "$work/$name" "$work/venv" "${args[@]}"
+
+# rosdep knows what the prefix provides (tools/rosdep_test.sh): in a venv with the dev tools too.
+"$work/venv/bin/python" -m pip install -q -r requirements-dev-tools.txt
+tools/rosdep_test.sh "$work/$name" "$work/venv" "$variant"

@@ -3,14 +3,14 @@
 #
 #   ci/release-notes.sh
 #
-# Takes DISTRO, UPSTREAM, ARCHIVE and SLUG from the environment (the outputs of ci/meta.sh).
+# Takes DISTRO, UPSTREAM, ARCHIVE, ROSBASE_ARCHIVE and SLUG from the environment (the outputs of ci/meta.sh).
 # The build configuration is read from the machine and the repository, so the notes
 # cannot drift from what was built.
 set -euo pipefail
 # shellcheck source=ci/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-: "${DISTRO:?}" "${UPSTREAM:?}" "${ARCHIVE:?}" "${SLUG:?}"
+: "${DISTRO:?}" "${UPSTREAM:?}" "${ARCHIVE:?}" "${ROSBASE_ARCHIVE:?}" "${SLUG:?}"
 release="${SLUG#"${DISTRO}"-}"   # the slug without the distro: what the add-on archives carry
 minor="$(python_minor)"
 target="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
@@ -44,7 +44,7 @@ the version \`apt install\` gives on Ubuntu), and the omission of \`rosidl_rust\
 shasum -a 256 -c SHA256SUMS.txt
 tar -xf ${ARCHIVE}.tar.xz
 python${minor} -m venv ~/ros2-venv
-~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the \`${DISTRO}\` branch
+~/ros2-venv/bin/pip install -r ${ARCHIVE}/share/ros2_macos/requirements-runtime.txt   # ros-base: its own file, in its archive
 source ~/ros2-venv/bin/activate
 source ${ARCHIVE}/setup.bash      # or setup.zsh
 \`\`\`
@@ -59,11 +59,18 @@ built for its ABI. See the \`${DISTRO}\` branch's README, "Using the prefix".
 
 ## Assets
 
-- \`${ARCHIVE}.tar.xz\`: the prefix, with Qt, OpenCV, PySide2, Bullet, OpenSSL and the
-  headers and CMake files of each, so workspaces can be built on top of it.
-- \`SHA256SUMS.txt\`: checksum of the archive.
+- \`${ARCHIVE}.tar.xz\`: the desktop prefix (Ubuntu's \`ros-${DISTRO}-desktop\`: RViz, rqt, the demos, image
+  pipeline, ...), with Qt, OpenCV, PySide2, Bullet, OpenSSL and the headers and CMake files of each,
+  so workspaces can be built on top of it.
+- \`${ROSBASE_ARCHIVE}.tar.xz\`: the ros-base prefix (Ubuntu's \`ros-${DISTRO}-ros-base\`: the packages of
+  \`ros2/variants\`' \`ros_base\` and what they need, headers and CMake files included; no Qt, OpenCV,
+  RViz or rqt), made from the same build. Its venv takes \`requirements-ros-base.txt\`. Use one of the
+  two prefixes, not both in one directory.
+- \`SHA256SUMS.txt\`, \`SHA256SUMS-ros-base-${release}.txt\`: checksums of the two archives.
 
-Verify downloads against \`SHA256SUMS.txt\`.
+Verify downloads against the checksum files. Each archive carries its Python requirements
+(\`share/ros2_macos/requirements-runtime.txt\`, and \`requirements-dev-tools.txt\` for colcon, vcstool and rosdep) and
+its rosdep rules (\`share/ros2_macos/rosdep\`, \`ros2-macos-rosdep-init\`), so installing needs no checkout.
 
 ## Add-ons
 

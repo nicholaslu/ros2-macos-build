@@ -21,6 +21,11 @@ Copies the install into <output dir>, then:
      THIRD_PARTY_LICENSES.md at the top of the prefix from what it found. The *_vendor packages
      the ROS build installs into opt/ are listed there too, with the licence files they have.
 
+With --variant ros-base only the files of the ros-base closure (tools/rosbase.py) are copied, only
+the third-party prefixes they need are added, and nothing is bundled from outside the prefix: a file
+that needs a library left out of the archive is an error ("cannot resolve ..."). Both kinds of archive
+get share/ros2_macos/: the requirement files and the rosdep rules (tools/rosdep_yaml.py).
+
 Run tools/check_relocatable.py on the result.
 """
 import argparse

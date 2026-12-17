@@ -5,6 +5,10 @@
 #
 #   ci/meta.sh [--addon <name>]
 #
+# Also prints rosbase_archive and rosbase_sums: the ros-base archive made from the same build
+# (ros2-<distro>-ros-base-<slug without the distro>-macos-<arch>, e.g. ros2-jazzy-ros-base-20260618-macos-arm64)
+# and its checksum file (SHA256SUMS-ros-base-<slug without the distro>.txt).
+#
 # --addon also prints addon_archive: the add-on's archive name for this core, with the core's slug
 # (ros2-<distro>-<addon>-<slug without the distro>-macos-<arch>, e.g. ros2-jazzy-nav2-20260618-macos-arm64)
 # and addon_sums (SHA256SUMS-<addon>-<slug without the distro>.txt).
@@ -73,6 +77,8 @@ echo "slug=${slug}"
 echo "distro=${distro}"
 echo "upstream=${upstream}"
 echo "archive=ros2-${slug}-macos-$(uname -m)"
+echo "rosbase_archive=ros2-${distro}-ros-base-${slug#"${distro}"-}-macos-$(uname -m)"
+echo "rosbase_sums=SHA256SUMS-ros-base-${slug#"${distro}"-}.txt"
 if [[ -n "$addon" ]]; then
   echo "addon_archive=ros2-${distro}-${addon}-${slug#"${distro}"-}-macos-$(uname -m)"
   echo "addon_sums=SHA256SUMS-${addon}-${slug#"${distro}"-}.txt"
