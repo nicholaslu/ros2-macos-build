@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """The core's identity, for add-ons (see README, "Add-ons").
 
-    tools/addon.py core-info <prefix> <slug>     write share/ros2_macos_runtime/core.info
+    tools/addon.py core-info <prefix> <slug> [desktop|ros-base]   write share/ros2_macos_runtime/core.info
     tools/addon.py hash <prefix | archive.tar.xz>   print the hash of the file list
 
 The file list of a core is every file and symlink in it (not directories), relative to the
 prefix, sorted, except core.info itself; its SHA-256 identifies *this build of the core*
 whatever the archive's name or compression. An add-on records it (and the core's slug,
 `<distro>-<YYYYMMDD>[-<build>]` or `<distro>-<commit>`, see ci/meta.sh) and
-`ros2-macos-addon check` compares the two.
+`ros2-macos-addon check` compares the two. core.info also names the variant (desktop or
+ros-base): add-ons are built on desktop only, and refuse ros-base by name.
 """
 import hashlib
 import os
@@ -61,17 +62,22 @@ def read_info(path):
     return info
 
 
-def write_core_info(prefix, slug):
+VARIANTS = ("desktop", "ros-base")
+
+
+def write_core_info(prefix, slug, variant="desktop"):
+    if variant not in VARIANTS:
+        raise SystemExit(f"unknown variant {variant!r} (one of {', '.join(VARIANTS)})")
     files = file_list(prefix)
     path = os.path.join(prefix, CORE_INFO)
     with open(path, "w") as f:
-        f.write(f"slug={slug}\nfiles={len(files)}\nfiles_sha256={list_hash(files)}\n")
-    print(f"{CORE_INFO}: slug {slug}, {len(files)} files, sha256 {list_hash(files)[:16]}")
+        f.write(f"slug={slug}\nvariant={variant}\nfiles={len(files)}\nfiles_sha256={list_hash(files)}\n")
+    print(f"{CORE_INFO}: slug {slug}, {variant}, {len(files)} files, sha256 {list_hash(files)[:16]}")
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "core-info":
-        write_core_info(sys.argv[2], sys.argv[3])
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "core-info":
+        write_core_info(*sys.argv[2:])
     elif len(sys.argv) == 3 and sys.argv[1] == "hash":
         target = sys.argv[2]
         files = archive_top_and_list(target)[1] if target.endswith((".tar.xz", ".tar.zst")) else file_list(target)

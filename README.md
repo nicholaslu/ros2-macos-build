@@ -300,7 +300,8 @@ branch).
   exactly as the core's (`tools/package.py`), pointing into the same prefix.
 - *An add-on is bound to its core.* The core records its slug (`<distro>-<YYYYMMDD>[-<build>]`
   or `<distro>-<commit>`, as in the archive name) and a hash of its file list in
-  `share/ros2_macos_runtime/core.info`; the add-on records both in
+  `share/ros2_macos_runtime/core.info`, with its variant (`desktop` or `ros-base`: add-ons are
+  built on desktop and refuse ros-base by name); the add-on records them in
   `share/ros2_macos_addons/<name>.core`. `ros2-macos-addon check` compares them, and sourcing
   the core's `setup.bash` prints a warning for an add-on built for another core. Use the add-on
   of the release you have the core of.

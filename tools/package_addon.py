@@ -209,7 +209,10 @@ def main():
     if core_hash != info["files_sha256"] or core_hash != addon.list_hash(archive_files):
         sys.exit(f"{a.core_archive} does not match its own core.info (file list hash {core_hash[:12]}, "
                  f"recorded {info['files_sha256'][:12]})")
-    log(f"core {info['slug']}: {len(core_files)} files, file list sha256 {core_hash[:16]}")
+    core_variant = info.get("variant", "desktop")
+    if core_variant != "desktop":
+        sys.exit(f"{a.core_archive} is the {core_variant} archive: add-ons are built on the desktop archive")
+    log(f"core {info['slug']} ({core_variant}): {len(core_files)} files, file list sha256 {core_hash[:16]}")
     before = tree_hashes(prefix, core_files)
 
     p = AddonPackager(a.overlay, prefix, a.alias, core_files)
@@ -257,7 +260,7 @@ def main():
     meta_dir = os.path.join(prefix, "share", "ros2_macos_addons")
     os.makedirs(meta_dir, exist_ok=True)
     with open(os.path.join(meta_dir, f"{a.name}.core"), "w") as f:
-        f.write(f"addon={a.name}\nversion={a.version}\ncore_slug={info['slug']}\ncore_files_sha256={core_hash}\n")
+        f.write(f"addon={a.name}\nversion={a.version}\ncore_slug={info['slug']}\ncore_variant={core_variant}\ncore_files_sha256={core_hash}\n")
     manifest = os.path.join(meta_dir, f"{a.name}.files")
     if os.path.lexists(manifest):
         sys.exit(f"{manifest} exists: add-on {a.name} is in the core already")

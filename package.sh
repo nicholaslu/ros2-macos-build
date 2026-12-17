@@ -44,8 +44,10 @@ for d in "${DEPS_PROGRAMS[@]}"; do dep_args+=(--path-dep "$d=$ROOT/.deps/$d"); d
   "${dep_args[@]}"
 # Who this core is, for the add-ons built on it (tools/addon.py, README "Add-ons"): the
 # release slug from the archive name, and a hash of the file list.
+# The variant is part of it: add-ons are built on desktop and refuse ros-base by name.
+"$PY" "$ROOT/tools/addon.py" core-info "$OUT" "$slug" desktop
+"$PY" "$ROOT/tools/addon.py" core-info "$RB_OUT" "$slug" ros-base
 for prefix in "$OUT" "$RB_OUT"; do
-  "$PY" "$ROOT/tools/addon.py" core-info "$prefix" "$slug"
   "$PY" "$ROOT/tools/check_relocatable.py" "$prefix" \
     --forbid "$HOME" --forbid "$(brew --prefix)"
 done

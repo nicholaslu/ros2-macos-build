@@ -18,13 +18,18 @@ CORE_INFO="$PREFIX/share/ros2_macos_runtime/core.info"
 get() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
 core_slug="$(get "$CORE_INFO" slug)"
 core_hash="$(get "$CORE_INFO" files_sha256)"
+core_variant="$(get "$CORE_INFO" variant)"; core_variant="${core_variant:-desktop}"
 names() { for f in "$DIR"/*.core; do [ -e "$f" ] && basename "$f" .core; done; }
 
 # status <name>: prints "ok", or why not.
 status() {
-  local info="$DIR/$1.core" slug hash missing=0 line
+  local info="$DIR/$1.core" slug hash variant missing=0 line
   slug="$(get "$info" core_slug)"; hash="$(get "$info" core_files_sha256)"
+  variant="$(get "$info" core_variant)"; variant="${variant:-desktop}"
   if [ -z "$core_hash" ]; then echo "this core has no $CORE_INFO"; return 1; fi
+  if [ "$variant" != "$core_variant" ]; then
+    echo "built for the $variant archive, this is the $core_variant archive"; return 1
+  fi
   if [ "$slug" != "$core_slug" ] || [ "$hash" != "$core_hash" ]; then
     echo "built for core $slug (${hash:0:12}), this is $core_slug (${core_hash:0:12})"; return 1
   fi
