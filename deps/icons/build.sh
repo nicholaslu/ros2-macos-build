@@ -58,9 +58,12 @@ extract() {  # extract <name> <deb>: unpack the .deb's files into $DEPS/src/<nam
   (cd "$dir" && ar x "$2" && "$ZSTD" -dcq data.tar.zst | tar x && rm -f ./*.tar.* debian-binary)
 }
 
-extract yaru     "$(fetch "$yaru_url" "$yaru_sha")"
-extract humanity "$(fetch "$humanity_url" "$humanity_sha")"
-extract adwaita  "$(fetch "$adwaita_url" "$adwaita_sha")"
+yaru_deb="$(fetch "$yaru_url" "$yaru_sha")"
+extract yaru "$yaru_deb"
+humanity_deb="$(fetch "$humanity_url" "$humanity_sha")"
+extract humanity "$humanity_deb"
+adwaita_deb="$(fetch "$adwaita_url" "$adwaita_sha")"
+extract adwaita "$adwaita_deb"
 
 OUT="$DEPS/icons"
 rm -rf "$OUT" && mkdir -p "$OUT/share/icons"

@@ -30,7 +30,9 @@ fetch() {  # fetch <url> <sha256> [file name]; prints the downloaded path
   local url=$1 sha=$2 name=${3:-${1##*/}}
   mkdir -p "$DL"
   if [[ ! -f "$DL/$name" ]]; then
-    curl -sSfL -o "$DL/$name.part" "$url"
+    # Retries ride out a dropped connection; the explicit '|| exit' matters because
+    # callers run fetch inside $( ), where bash 3.2 does not apply set -e.
+    curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o "$DL/$name.part" "$url" || { echo "download failed: $url" >&2; rm -f "$DL/$name.part"; exit 1; }
     mv -f "$DL/$name.part" "$DL/$name"
   fi
   echo "$sha  $DL/$name" | shasum -a 256 -c -s || { echo "checksum mismatch: $name" >&2; exit 1; }

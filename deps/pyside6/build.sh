@@ -43,7 +43,7 @@ BUILD_VENV="$WORK/venv"
 if [[ "${1:-}" != --install-only ]]; then
 mkdir -p "$DL"
 if [[ ! -f "$DL/$TARBALL" ]]; then
-  curl -sSfL -o "$DL/$TARBALL.part" "$URL"
+  curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o "$DL/$TARBALL.part" "$URL" || { echo "download failed: $URL" >&2; exit 1; }
   mv -f "$DL/$TARBALL.part" "$DL/$TARBALL"
 fi
 echo "$SHA256  $DL/$TARBALL" | shasum -a 256 -c -s || { echo "checksum mismatch: $TARBALL" >&2; exit 1; }
