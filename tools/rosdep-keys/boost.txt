@@ -1,0 +1,24 @@
+# rosdep keys (rosdistro rosdep/base.yaml, python.yaml) that this library satisfies: nothing to install
+# for them on a machine with the prefix. tools/rosdep_yaml.py reads it for each prefix an archive ships;
+# tools/package.py --variant ros-base also takes the prefix into the archive when a package depends on one.
+boost
+libboost-dev
+libboost-atomic-dev
+libboost-atomic
+libboost-chrono-dev
+libboost-chrono
+libboost-date-time-dev
+libboost-date-time
+libboost-filesystem-dev
+libboost-filesystem
+libboost-program-options-dev
+libboost-program-options
+libboost-regex-dev
+libboost-regex
+libboost-serialization-dev
+libboost-serialization
+libboost-system-dev
+libboost-system
+libboost-thread-dev
+libboost-thread
+

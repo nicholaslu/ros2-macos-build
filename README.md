@@ -25,7 +25,8 @@ minus `ros2-rust/rosidl_rust`, plus the repositories ros2.repos does not list bu
 deps/build_all.sh        # third-party C/C++ dependencies from source into .deps/
 ./prepare.sh             # vcs import into ws/src, apply patches/
 ./build.sh               # colcon build into ws/install (merged, copied, Release)
-./package.sh             # relocatable prefix in out/, checks it, out/<name>.tar.xz
+./package.sh             # relocatable prefixes in out/, checks them: out/<name>.tar.xz (desktop)
+                         # and out/<ros-base name>.tar.xz (ros-base), from the same build
 ```
 
 ### Third-party dependencies
@@ -94,6 +95,79 @@ PySide2 5.15 was never released for Python > 3.10 or for Apple silicon;
 `deps/pyside2/build.sh` builds 5.15.16 with Debian's patch series (the same
 source Ubuntu 24.04 builds its Python 3.12 PySide2 from) plus `macos.patch`.
 
+## The archives: ros-base and desktop
+
+The project mirrors Ubuntu's tiers, and one build gives the first two (`package.sh`, no second colcon
+run):
+
+| Archive | Contents | Ubuntu |
+|---|---|---|
+| `ros2-humble-ros-base-<date>-macos-arm64.tar.xz` | the packages of the `ros_base` metapackage of [ros2/variants](https://github.com/ros2/variants) (`ros_core`, `rosbag2`, `geometry2`, `kdl_parser`, `urdf`, `robot_state_publisher`, ...) and their run-time closure (`depend`, `exec_depend`, `build_export_depend`, `buildtool_export_depend`, and the RMW implementations a `group_depend` names), with headers and CMake files so workspaces can be built on it; of the third-party prefixes only what that closure needs (OpenSSL, Eigen, Bullet, TinyXML-2, Graphviz's `dot` for `tf2_tools`) | `ros-humble-ros-base` |
+| `ros2-humble-<date>-macos-arm64.tar.xz` | everything the build has: ros-base plus RViz, rqt, the demos, the image pipeline, OpenCV, Qt 5, PySide2, ... | `ros-humble-desktop` |
+
+`tools/rosbase.py` computes the ros-base file list from the build's own records
+(`ws/build/<package>/install_manifest.txt`, `install.log` of the Python packages, the package's
+`share/` and `opt/` directories, the colcon and ament index entries) and `tools/package.py --variant ros-base`
+packages exactly those files: its relocation step fails if a file of the archive needs a library that was
+left out. `variants/` holds the `package.xml` of `ros_core` and `ros_base` at the `ros2/variants` tag rosdistro
+releases for the pinned release (`# ros2-variants:` in `ros2_macos.repos`; `tools/fetch_variants.sh` fetches
+them: they are not in `ros2.repos`). ros-base has no demos (`demo_nodes_cpp` is in desktop on Ubuntu too).
+
+@SIZES@
+
+Use one of the two prefixes, not both in one directory (each has its own `THIRD_PARTY_LICENSES.md`, rosdep
+rules and `core.info`). Both carry the Python requirements they need, so an installer needs no checkout:
+
+| In the archive | |
+|---|---|
+| `share/ros2_macos/requirements-runtime.txt` | this archive's run-time packages: `requirements-runtime.txt` for desktop, `requirements-ros-base.txt` for ros-base (the same pins; no OpenCV, matplotlib, pydot, ...) |
+| `share/ros2_macos/requirements-dev-tools.txt` | colcon, vcstool, rosdep (below) |
+| `share/ros2_macos/rosdep/` | the rosdep rules of the archive (below) |
+
+## Development tools
+
+`requirements-dev-tools.txt` is what Ubuntu's `ros-dev-tools` installs: `colcon-common-extensions`,
+`colcon-mixin`, `vcstool`, `rosdep` (with `rosdistro`, `rospkg`), pinned like the other files and
+agreeing with `requirements-build.txt` (`tools/check_requirements.py` checks that, and that
+`requirements-ros-base.txt` keeps only packages of `requirements-runtime.txt`, with its pins).
+`requirements-build-only.txt` is the build tools without the run-time packages: a workspace on the ros-base prefix
+needs `requirements-ros-base.txt` and that.
+
+```bash
+~/ros2-venv/bin/pip install -r <prefix>/share/ros2_macos/requirements-dev-tools.txt
+```
+
+## rosdep
+
+`rosdep install --from-paths src --ignore-src -y` on a workspace built on the prefix should install only what is
+really missing: not Homebrew's Eigen or OpenCV next to the prefix's own, and no failure on a ROS package or a
+`python3-*` key that has no macOS rule. Each archive has `share/ros2_macos/rosdep/<distro>.yaml` that maps every key it
+provides to `osx: []` (nothing to install): its ROS packages and the metapackages, the system keys of the
+third-party prefixes it contains (`tools/rosdep-keys/<name>.txt`: `eigen`, `libopencv-dev`, `boost`,
+`libboost-*-dev`, `tinyxml2`, `bullet`, `openssl`, `libssl-dev`, `libogg`, `libtheora`, `sdl2`, `qtbase5-dev`,
+`libqt5-*`, `graphviz`, ...), the keys of the libraries the `*_vendor` packages in it install
+(`tools/rosdep-vendor-keys.txt`: `yaml-cpp`, `spdlog`, `libconsole-bridge-dev`, ...) and the `python3-*` keys of the
+packages in its requirements file (`tools/rosdep-python-keys.txt`). It differs per archive: ros-base has no OpenCV,
+Qt, matplotlib.
+
+The archive cannot name its own location, so a helper writes the sources for the place the prefix is at:
+
+```bash
+source <prefix>/setup.zsh
+ros2-macos-rosdep-init        # ~/.ros/rosdep/sources.list.d/10-ros2-macos.list, then `rosdep update`
+rosdep install --from-paths src --ignore-src -y
+```
+
+The list has the prefix's yaml first and the default rosdistro sources after it. Sourcing the prefix sets
+`ROSDEP_SOURCE_PATH` to that directory (when it has the file, and a value of yours is kept), so `sudo rosdep init` and
+`/etc/ros/rosdep` are not needed. Run the helper again after moving the prefix. `tools/rosdep_test.sh` tests this
+on a sample workspace (CI runs it on both archives): `--simulate` lists only the pip key and the Homebrew key that
+the prefix does not provide.
+
+`rosdep` 0.27 on Python 3 skips a `<depend>` on a key that resolves to Homebrew packages (it resolves it once per
+dependency type and the lazy result is used up by the first); declare such keys with `<exec_depend>`/`<build_depend>`
+until that is fixed upstream.
+
 ## CI and releases
 
 `.github/workflows/build.yml` builds this branch on GitHub's Apple-silicon runner
@@ -107,8 +181,8 @@ run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all
 | `ci/key.sh` | the cache key of `.deps/` (below) |
 | `ci/deps.sh` | `deps/build_all.sh` for the prefixes of `.deps/` that are missing or stale |
 | `ci/workspace.sh` | `prepare.sh` and `build.sh`, in an environment without Homebrew on `PATH` |
-| `ci/package.sh` | `package.sh`, a second relocatability check for runner paths, `out/SHA256SUMS.txt` |
-| `ci/smoke.sh` | unpacks the archive elsewhere and runs `tools/smoke_test.sh --overlay` on it |
+| `ci/package.sh` | `package.sh` (both archives), a second relocatability check for runner paths, `out/SHA256SUMS.txt` and `out/SHA256SUMS-ros-base-<date>.txt` |
+| `ci/smoke.sh` | unpacks the archive elsewhere and runs `tools/smoke_test.sh --overlay` on it, then `tools/rosdep_test.sh`; `--ros-base` for the ros-base archive (`--variant ros-base`: only the checks that apply, an overlay without OpenCV and RViz, a venv from `requirements-ros-base.txt`) |
 | `ci/meta.sh`, `ci/release-notes.sh` | names, tag/pin check, release description |
 
 **Cache.** Qt, OpenCV, PySide2 and the other `.deps/` prefixes are the slow, rarely
@@ -131,7 +205,8 @@ any Mach-O depends on anything but macOS or the prefix, or a run-time text file 
 date is the `# ros2-release:` pin of `ros2_macos.repos` (the build fails if they differ; the
 optional `-<build>` is for respins of the same upstream release). CI builds the tag and
 publishes a GitHub release named after the upstream release, with
-`ros2-humble-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` and `SHA256SUMS.txt`. Other builds
+`ros2-humble-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz`, `ros2-humble-ros-base-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz`
+and their checksum files (`SHA256SUMS.txt`, `SHA256SUMS-ros-base-<YYYYMMDD>[-<build>].txt`). Other builds
 upload the same files as a workflow artifact. The release bot on `main` proposes new
 upstream releases as pull requests.
 
@@ -206,20 +281,25 @@ After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`
 ## Using the prefix
 
 ```bash
-python3.12 -m venv ~/ros2-venv    # the distro's Python: python3.10 for Humble
-~/ros2-venv/bin/pip install -r requirements-runtime.txt
+python3.10 -m venv ~/ros2-venv    # the distro's Python: python3.10 for Humble
+~/ros2-venv/bin/pip install -r <prefix>/share/ros2_macos/requirements-runtime.txt
 source ~/ros2-venv/bin/activate
 source <prefix>/setup.zsh          # or setup.bash
 ```
+
+**What the Python has to be.** The prefix needs one thing from the environment: the `python3` found on `PATH`
+when the setup script is sourced must be the right CPython minor version (3.10 for Humble; the extension modules are
+built for that ABI, nothing links a `libpython`) with the archive's requirements
+(`share/ros2_macos/requirements-runtime.txt`) installed. A venv is the default way to get that, because it keeps the
+pins away from your other projects. Any other environment that puts such a `python3` first on `PATH` works as well:
+a python.org, `uv` (`uv venv --python 3.10`) or `pyenv` interpreter, with or without a venv (arm64 builds of CPython,
+not x86_64). A different minor version does not.
 
 Unpack the archive with `tar`, not by double-clicking it in the Finder: the Finder copies the
 quarantine flag a browser puts on downloads to every unpacked file, and Gatekeeper then stops
 the prefix's programs (ad hoc signed, not notarized) with an "Apple could not verify" dialog.
 `xattr -dr com.apple.quarantine <prefix>` clears it.
 
-To build your own workspace on top, also install `requirements-build.txt` into
-that venv, then `colcon build` as usual: the prefix carries the headers and CMake
-configs of everything it ships, including Qt 5 and OpenCV.
-
-Any arm64 CPython 3.12 works (python.org, Homebrew, uv): extension modules do not
-link a specific libpython.
+To build your own workspace on top, also install `requirements-build-only.txt` (colcon, CMake, setuptools; or
+`requirements-dev-tools.txt` for colcon, vcstool and rosdep) into that venv, then `colcon build` as usual: the prefix
+carries the headers and CMake configs of everything it ships, including Qt 5 and OpenCV in the desktop archive.

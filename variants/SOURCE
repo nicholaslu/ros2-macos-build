@@ -1,0 +1,2 @@
+ros2/variants 0.10.0 744efb3c828f27253cea4172fbd0a8f4240182c8
+fetched by tools/fetch_variants.sh; the files are the unmodified package.xml of each metapackage

@@ -1,4 +1,5 @@
 # ros2-release: release-humble-20260914
+# ros2-variants: 0.10.0   (ros2/variants tag rosdistro releases for this date; tools/fetch_variants.sh)
 #
 # ros2.repos of the release above, minus:
 #   ros2-rust/rosidl_rust  generates Rust bindings for every message package and

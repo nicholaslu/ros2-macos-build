@@ -1,0 +1,20 @@
+# ROS package of the workspace (an ament_vendor *_vendor package, which installs its library into
+# opt/<package> and puts it on CMAKE_PREFIX_PATH when the prefix is sourced): the rosdep keys that
+# library satisfies. tools/rosdep_yaml.py lists them as "nothing to install" in the archives that
+# contain the package, so a workspace that needs libyaml-dev does not get Homebrew's copy as well.
+# `tools/rosdep_yaml.py check` verifies each key exists in rosdistro's rosdep/base.yaml or python.yaml.
+console_bridge_vendor: libconsole-bridge-dev
+liblz4_vendor: liblz4 liblz4-dev
+libyaml_vendor: libyaml libyaml-dev yaml
+orocos_kdl_vendor: liborocos-kdl-dev
+python_orocos_kdl_vendor: python3-pykdl
+pybind11_vendor: pybind11-dev
+spdlog_vendor: spdlog
+sqlite3_vendor: libsqlite3-dev
+uncrustify_vendor: uncrustify
+yaml_cpp_vendor: yaml-cpp
+zstd_vendor: libzstd-dev
+gtest_vendor: gtest
+gmock_vendor: google-mock
+rviz_assimp_vendor: assimp
+google_benchmark_vendor: benchmark

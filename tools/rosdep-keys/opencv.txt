@@ -1,0 +1,13 @@
+# rosdep keys (rosdistro rosdep/base.yaml, python.yaml) that this library satisfies: nothing to install
+# for them on a machine with the prefix. tools/rosdep_yaml.py reads it for each prefix an archive ships;
+# tools/package.py --variant ros-base also takes the prefix into the archive when a package depends on one.
+libopencv-dev
+libopencv-core-dev
+libopencv-core
+libopencv-imgproc-dev
+libopencv-imgproc
+libopencv-imgcodecs-dev
+libopencv-imgcodecs
+libopencv-highgui
+libopencv-videoio
+

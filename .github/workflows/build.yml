@@ -42,6 +42,7 @@ jobs:
     timeout-minutes: 350
     outputs:
       archive: ${{ steps.meta.outputs.archive }}
+      rosbase_archive: ${{ steps.meta.outputs.rosbase_archive }}
       release: ${{ steps.meta.outputs.release }}
       name: ${{ steps.meta.outputs.name }}
     steps:
@@ -108,10 +109,13 @@ jobs:
       - name: Build the workspace
         run: ci/workspace.sh
 
+      # The desktop archive (everything built) and the ros-base archive (the closure of ros2/variants'
+      # ros_base) are cut from this one build.
       - name: Package
         env:
           ARCHIVE: ${{ steps.meta.outputs.archive }}
-        run: ci/package.sh "$ARCHIVE"
+          ROSBASE_ARCHIVE: ${{ steps.meta.outputs.rosbase_archive }}
+        run: ci/package.sh "$ARCHIVE" "$ROSBASE_ARCHIVE"
 
       # Unpacks the archive elsewhere and runs it under sandbox-exec with Homebrew
       # unreadable; --overlay also builds a workspace on top of it. rviz2 (--gui) is
@@ -128,15 +132,34 @@ jobs:
             ci/smoke.sh "$ARCHIVE"
           fi
 
+      # The ros-base archive, unpacked elsewhere with a venv from requirements-ros-base.txt: the
+      # checks that apply to it (no Qt, OpenCV, RViz), an overlay of messages, C++ and Python, and
+      # rosdep.
+      - name: Smoke test (ros-base)
+        env:
+          ROSBASE_ARCHIVE: ${{ steps.meta.outputs.rosbase_archive }}
+          SMOKE_LOG_DIR: smoke-logs-ros-base
+        run: ci/smoke.sh "$ROSBASE_ARCHIVE" --ros-base
+
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: ${{ steps.meta.outputs.archive }}
           path: |
-            out/*.tar.xz
+            out/${{ steps.meta.outputs.archive }}.tar.xz
             out/SHA256SUMS.txt
           if-no-files-found: error
           # Already compressed.
+          compression-level: 0
+
+      - name: Upload artifact (ros-base)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: ${{ steps.meta.outputs.rosbase_archive }}
+          path: |
+            out/${{ steps.meta.outputs.rosbase_archive }}.tar.xz
+            out/${{ steps.meta.outputs.rosbase_sums }}
+          if-no-files-found: error
           compression-level: 0
 
       - name: Upload logs of a failed build
@@ -148,6 +171,7 @@ jobs:
             ws/log
             !ws/log/latest*
             smoke-logs
+            smoke-logs-ros-base
           retention-days: 7
           if-no-files-found: ignore
 
@@ -157,6 +181,7 @@ jobs:
           DISTRO: ${{ steps.meta.outputs.distro }}
           UPSTREAM: ${{ steps.meta.outputs.upstream }}
           ARCHIVE: ${{ steps.meta.outputs.archive }}
+          ROSBASE_ARCHIVE: ${{ steps.meta.outputs.rosbase_archive }}
         run: ci/release-notes.sh | tee out/RELEASE_NOTES.md
 
       - name: Upload release notes
@@ -186,9 +211,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ needs.build.outputs.name }}
+          ARCHIVE: ${{ needs.build.outputs.archive }}
+          ROSBASE_ARCHIVE: ${{ needs.build.outputs.rosbase_archive }}
         run: |
           set -euo pipefail
           ls -l out
+          # Both archives of the build job go up: fail if one is missing.
+          for f in "out/$ARCHIVE.tar.xz" "out/$ROSBASE_ARCHIVE.tar.xz"; do
+            [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }
+          done
           # A rerun after an upload failed halfway finds the release already there:
           # bring its title and notes up to date and replace the assets.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
