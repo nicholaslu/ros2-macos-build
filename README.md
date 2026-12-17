@@ -113,7 +113,8 @@ left out. `variants/` holds the `package.xml` of `ros_core` and `ros_base` at th
 releases for the pinned release (`# ros2-variants:` in `ros2_macos.repos`; `tools/fetch_variants.sh` fetches
 them: they are not in `ros2.repos`). ros-base has no demos (`demo_nodes_cpp` is in desktop on Ubuntu too).
 
-@SIZES@
+Sizes of the `release-humble-20260914` build: ros-base 204 packages, 182 MB unpacked, 15 MB archive; desktop 397
+packages, 608 MB unpacked, 63 MB archive (Python 3.10).
 
 Use one of the two prefixes, not both in one directory (each has its own `THIRD_PARTY_LICENSES.md`, rosdep
 rules and `core.info`). Both carry the Python requirements they need, so an installer needs no checkout:
