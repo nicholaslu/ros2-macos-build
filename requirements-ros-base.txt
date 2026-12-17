@@ -16,3 +16,4 @@ osrf-pycommon==2.0.2   # launch (Lyrical no longer vendors it; PyPI has no 2.1.x
 packaging==26.3
 psutil==7.2.2
 PyYAML==6.0.3
+typing_extensions==4.16.0   # rclpy.qos and the generated message modules (Lyrical)

@@ -22,3 +22,6 @@ pyyaml: python3-yaml
 semver: python3-semver
 typing-extensions: python3-typing-extensions
 pillow: python3-pil
+deprecated: python3-deprecated
+osrf-pycommon: python3-osrf-pycommon
+pydantic: python3-pydantic
