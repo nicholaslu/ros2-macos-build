@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Run a packaged prefix the way a user who downloaded it would, and check it works.
 #
-#   tools/smoke_test.sh <prefix> <python venv> [--gui] [--overlay] [--addon <name>]...
+#   tools/smoke_test.sh <prefix> <python venv> [--variant ros-base] [--gui] [--overlay] [--addon <name>]...
 #
 # The tests run under sandbox-exec with reads denied for Homebrew (except the
 # Python the venv was made from and the formulae it links), the build tree, and
 # the directories in SMOKE_DENY (colon-separated: another ROS install on this
 # machine, its venv), and with DYLD_LIBRARY_PATH unset:
 # whatever the prefix still needed from those places fails to load here.
+# --variant ros-base: the prefix is the ros-base archive; only the checks that apply to it run (no
+# Qt, rqt, OpenCV, RViz, desktop packages; the overlay has no OpenCV and no RViz package), and the
+# venv is made from requirements-ros-base.txt (and requirements-build.txt for --overlay).
 # --gui also starts rviz2 for a few seconds (opens a window).
 # --overlay also builds tools/overlay (messages, C++ and Python nodes, OpenCV,
 # an RViz plugin) on top of the prefix and runs it, as a user's workspace would;
@@ -20,7 +23,7 @@ set -uo pipefail
 
 PREFIX="$(cd "$1" && pwd -P)"
 VENV="$(cd "$2" && pwd -P)"
-GUI="" OVERLAY="" ADDONS="" ADDON_ONLY=""
+GUI="" OVERLAY="" ADDONS="" ADDON_ONLY="" VARIANT=desktop
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 args=("${@:3}")
 i=0
@@ -29,6 +32,9 @@ while [[ $i -lt ${#args[@]} ]]; do
   case $arg in
     --gui) GUI=--gui ;;
     --addon-only) ADDON_ONLY=1 ;;
+    --variant)
+      i=$((i + 1))
+      case "${args[$i]:-}" in desktop|ros-base) VARIANT=${args[$i]} ;; *) echo "--variant: desktop or ros-base" >&2; exit 2 ;; esac ;;
     --overlay) OVERLAY="$(cd "$(dirname "${BASH_SOURCE[0]}")/overlay" && pwd -P)" ;;
     --addon)
       i=$((i + 1))
@@ -38,6 +44,7 @@ while [[ $i -lt ${#args[@]} ]]; do
   esac
   i=$((i + 1))
 done
+[[ "$VARIANT" == desktop || -z "$GUI" ]] || { echo "--gui needs the desktop variant (ros-base has no RViz)" >&2; exit 2; }
 BREW="${HOMEBREW_PREFIX:-/opt/homebrew}"
 
 # The interpreter behind the venv, and the Homebrew formulae it links.
@@ -147,7 +154,11 @@ if [ -z "$ADDON_ONLY" ]; then   # --addon-only skips the core's checks (developi
 # (No -e test first: inside the sandbox the file is invisible either way.)
 check "no Homebrew/build paths readable" bash -c "! head -c1 $BREW/bin/brew >/dev/null 2>&1"
 check "rclpy node" python3 -c "import rclpy; rclpy.init(); n=rclpy.create_node('smoke'); print(n.get_name()); rclpy.shutdown()"
-check "ros2 pkg list" bash -c "test \$(ros2 pkg list | wc -l) -gt 200"
+if [ "$VARIANT" = ros-base ]; then
+  check "ros2 pkg list" bash -c "test \$(ros2 pkg list | wc -l) -gt 100"
+else
+  check "ros2 pkg list" bash -c "test \$(ros2 pkg list | wc -l) -gt 200"
+fi
 # Licence texts (tools/package.py): THIRD_PARTY_LICENSES.md lists every third-party library with the
 # directory of its texts, and each directory has files; Qt's LGPL text and PySide2's are among them.
 check "licence texts of the third-party libraries (THIRD_PARTY_LICENSES.md)" python3 -c '
@@ -156,12 +167,17 @@ p = os.environ["PREFIX"]
 text = open(p + "/THIRD_PARTY_LICENSES.md").read().split("\n## ")[0]
 rows = re.findall(r"^\| (\S+) \| .* \| `([^`]+)` \(\d+ files\) \|$", text, re.M)
 names = [n for n, _ in rows]
-assert {"qt5", "pyside2", "opencv", "openssl", "boost"} <= set(names), names
+if os.environ["VARIANT"] == "ros-base":
+    assert {"openssl"} <= set(names), names
+    assert not {"qt5", "pyside2", "opencv"} & set(names), names
+else:
+    assert {"qt5", "pyside2", "opencv", "openssl", "boost"} <= set(names), names
 for name, path in rows:
     files = [f for _, _, fs in os.walk(os.path.join(p, path)) for f in fs if f != "INFO"]
     assert files, "no licence texts for " + name
-q = [f for _, _, fs in os.walk(p + "/opt/qt5/share/licenses") for f in fs]
-assert any("LGPL3" in f for f in q), q
+if os.environ["VARIANT"] == "desktop":
+    q = [f for _, _, fs in os.walk(p + "/opt/qt5/share/licenses") for f in fs]
+    assert any("LGPL3" in f for f in q), q
 print(len(rows), "libraries with licence texts")
 '
 # Users source the prefix from zsh (macOS's default shell) as often as from bash: either must
@@ -176,9 +192,25 @@ check "setup.bash puts no opt/ directory on DYLD_LIBRARY_PATH" bash -c \
 check "Python's ssl module loads with the prefix sourced" bash -c \
   "source \"\$PREFIX/setup.bash\"; python3 -c 'import ssl; print(ssl.OPENSSL_VERSION)'"
 
+if [ "$VARIANT" = ros-base ]; then
+  # ros-base has no demo_nodes_*: ros2 topic pub is the talker (Python), static_transform_publisher a C++ one.
+  ros2 topic pub -r 1 /chatter std_msgs/msg/String "{data: hello}" > talker.log 2>&1 & tp=$!
+  check "Python publisher -> topic echo (rclpy, std_msgs)" limit 30 ros2 topic echo --once /chatter std_msgs/msg/String
+  cpp_to_python() {   # a C++ node (tf2_ros) publishes, rclpy receives (/tf_static is transient local)
+    ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b > static_tf.log 2>&1 &
+    local out ok=1
+    out=$(limit 40 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /tf_static tf2_msgs/msg/TFMessage) \
+      && echo "$out" | grep -q "child_frame_id: b" && ok=0
+    [ $ok -eq 0 ] || { echo "$out" | tail -5; tail -5 static_tf.log; }
+    pkill -f "$PREFIX/.*static_transform_publisher"
+    return $ok
+  }
+  check "C++ node (tf2_ros static_transform_publisher) -> Python subscriber" cpp_to_python
+else
 ros2 run demo_nodes_cpp talker > talker.log 2>&1 & tp=$!
 check "C++ talker -> topic echo" limit 20 ros2 topic echo --once /chatter std_msgs/msg/String
 check "C++ talker -> Python listener" bash -c "perl $WORK/limit.pl 12 ros2 run demo_nodes_py listener > listener.log 2>&1; grep -q 'I heard' listener.log"
+fi
 # Stop the recorder with SIGINT like Ctrl-C: metadata.yaml is written on shutdown.
 # A background job of a non-interactive shell starts with SIGINT ignored, and
 # Python keeps it ignored, so perl restores the default before exec. alarm is a
@@ -189,6 +221,42 @@ check "rosbag2 record + info" bash -c "perl $WORK/limit.pl 60 ros2 bag record -o
 kill $tp 2>/dev/null; wait $tp 2>/dev/null
 
 check "tf2 static transform" bash -c "perl $WORK/limit.pl 4 ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b >/dev/null 2>&1; true"
+# The rest of the desktop's checks need packages the ros-base archive does not have.
+if [ "$VARIANT" = ros-base ]; then
+  ros_cli() {   # the ros2 CLI against a running C++ node (tf2_ros): pkg, interface, node, topic, param, service
+    local ifaces out ok=1
+    ros2 pkg prefix rclcpp >/dev/null && ros2 interface show std_msgs/msg/String >/dev/null || return 1
+    ifaces=$(ros2 interface list) && echo "$ifaces" | grep -q sensor_msgs/msg/Image || { echo "ros2 interface list: no sensor_msgs/msg/Image"; return 1; }
+    out=$(ros2 pkg executables tf2_ros) && echo "$out" | grep -q static_transform_publisher || { echo "$out"; return 1; }
+    ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b > cli_node.log 2>&1 &
+    wait_for 40 bash -c "ros2 node list 2>/dev/null | grep '^/static_transform_publisher' >/dev/null" \
+      && node=$(ros2 node list | grep '^/static_transform_publisher' | head -1) \
+      && ros2 param get "$node" frame_id | grep 'String value is: a' >/dev/null \
+      && ros2 topic list | grep -x /tf_static >/dev/null \
+      && ros2 topic info /tf_static | grep 'Publisher count: 1' >/dev/null \
+      && ros2 service list | grep "$node/get_parameters" >/dev/null && ok=0
+    [ $ok -eq 0 ] || tail -5 cli_node.log
+    pkill -f "$PREFIX/.*static_transform_publisher"
+    return $ok
+  }
+  check "ros2 CLI (pkg, interface, node, topic, param, service)" ros_cli
+  launch_files() {   # ros2 launch runs a Python, an XML and a YAML launch file
+    mkdir -p launch && cd launch || return 1
+    printf 'from launch import LaunchDescription\nfrom launch_ros.actions import Node\ndef generate_launch_description():\n    return LaunchDescription([Node(package="rclcpp_components", executable="component_container")])\n' > t.launch.py
+    printf '<launch><node pkg="rclcpp_components" exec="component_container"/></launch>\n' > t.launch.xml
+    printf 'launch:\n  - node: {pkg: rclcpp_components, exec: component_container}\n' > t.launch.yaml
+    local f bad=0
+    for f in t.launch.py t.launch.xml t.launch.yaml; do
+      perl "$WORK/limit.pl" 10 ros2 launch "./$f" > "../launch_$f.log" 2>&1
+      grep -q 'process started' "../launch_$f.log" || { echo "$f:"; tail -5 "../launch_$f.log"; bad=1; }
+      pkill -f "$PREFIX/.*component_container"
+    done
+    cd .. ; return $bad
+  }
+  check "ros2 launch (Python, XML, YAML)" launch_files
+  check "kdl_parser, urdf and robot_state_publisher are there" bash -c \
+    "ros2 pkg prefix kdl_parser >/dev/null && ros2 pkg prefix urdf >/dev/null && ros2 pkg executables robot_state_publisher | grep -q robot_state_publisher"
+else
 check "rqt plugins (PySide2, C++ plugins)" bash -c "QT_QPA_PLATFORM=offscreen perl $WORK/limit.pl 60 rqt --force-discover --list-plugins > rqt.log 2>&1; grep -q rqt_image_view/ImageView rqt.log && grep -q rqt_plot rqt.log"
 # Listing a plugin does not load it. Load the C++ one and Python ones that have broken on
 # PySide2 before, give each a few seconds to run its first refresh (rqt_topic's sort only
@@ -297,20 +365,26 @@ check "image_publisher -> compressed, zstd and theora (encode + decode)" image_t
 if [ "$GUI" = "--gui" ]; then
   check "rviz2 starts and renders" bash -c "perl $WORK/limit.pl 15 rviz2 > rviz.log 2>&1; { grep -q 'OpenGl version' rviz.log && ! grep -qiE 'segmentation|abort|Library not loaded' rviz.log; } || { tail -40 rviz.log; false; }"
 fi
+fi
 if [ -n "$OVERLAY" ]; then
   mkdir -p overlay && cp -R "$OVERLAY" overlay/src
-  check "overlay: colcon build (msgs, C++, Python, OpenCV, RViz plugin)" bash -c \
+  overlay_what="msgs, C++, Python, OpenCV, RViz plugin"
+  # ros-base has no OpenCV and no RViz: the overlay is the messages, a C++ node and a Python node.
+  [ "$VARIANT" = ros-base ] && { rm -rf overlay/src/smoke_cv overlay/src/smoke_rviz; overlay_what="msgs, C++, Python"; }
+  check "overlay: colcon build ($overlay_what)" bash -c \
     "cd overlay && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release > build.log 2>&1 || { grep -hE -A6 'CMake Error|error:|Failed' build.log log/latest_build/*/stdout_stderr.log | head -60; false; }"
   set +u; source overlay/install/setup.bash; set -u
   ros2 run smoke_cpp probe_pub > probe_pub.log 2>&1 & pp=$!
   check "overlay: C++ node -> Python node (custom message)" bash -c \
     "perl $WORK/limit.pl 20 ros2 run smoke_py probe_sub | grep 'probe overlay 1.5 \[1.0, 2.0, 3.0\]' || { cat probe_pub.log; false; }"
   kill $pp 2>/dev/null; wait $pp 2>/dev/null
+  if [ "$VARIANT" = desktop ]; then
   check "overlay: cv_bridge + OpenCV (C++)" bash -c "perl $WORK/limit.pl 20 ros2 run smoke_cv cv_check | grep 'cv_check 64x48 mono8'"
   # The overlay is an isolated install (install/<package>/lib). Load the library by its
   # full path: a bare name would be found through DYLD_LIBRARY_PATH, which the overlay's
   # setup.bash sets but which users' processes lose (SIP), and which would hide missing rpaths.
   check "overlay: RViz panel plugin loads" python3 -c "import ctypes, glob, os; [lib] = glob.glob('overlay/install/*/lib/libsmoke_rviz.dylib'); ctypes.CDLL(os.path.abspath(lib))"
+  fi
 fi
 fi
 # --- add-ons: addons/<name>/smoke.sh, sourced here so it shares the helpers above ----------
@@ -326,7 +400,7 @@ WORK="$(mktemp -d -t ros2-smoke-work)"
 echo "prefix: $PREFIX"
 echo "python: $VENV -> $PY_REAL"
 env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin TERM="${TERM:-dumb}" USER="$USER" TMPDIR="$TMPDIR" \
-    PREFIX="$PREFIX" VENV="$VENV" WORK="$WORK" BREW="$BREW" GUI="$GUI" OVERLAY="$OVERLAY" ADDONS="$ADDONS" ADDON_ONLY="$ADDON_ONLY" ROOT="$ROOT" \
+    PREFIX="$PREFIX" VENV="$VENV" WORK="$WORK" VARIANT="$VARIANT" BREW="$BREW" GUI="$GUI" OVERLAY="$OVERLAY" ADDONS="$ADDONS" ADDON_ONLY="$ADDON_ONLY" ROOT="$ROOT" \
     sandbox-exec -f "$PROFILE" /bin/bash "$RUNNER"
 status=$?
 echo "work dir: $WORK"
