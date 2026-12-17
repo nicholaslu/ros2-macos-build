@@ -43,7 +43,7 @@ export PATH="$VENV/bin:$PATH"   # setup.py looks up cmake on PATH
 fetch() {  # name sha256
   mkdir -p "$DL"
   if [[ ! -f "$DL/$1" ]]; then
-    curl -sSfL -o "$DL/$1.part" "$POOL/$1"
+    curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 -o "$DL/$1.part" "$POOL/$1" || { echo "download failed: $POOL/$1" >&2; exit 1; }
     mv -f "$DL/$1.part" "$DL/$1"
   fi
   echo "$2  $DL/$1" | shasum -a 256 -c -s || { echo "checksum mismatch: $1" >&2; exit 1; }
