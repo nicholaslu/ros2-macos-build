@@ -120,10 +120,13 @@ def framework_root(path):
 
 
 class Packager:
-    def __init__(self, src_install, out, python_site, keep=None):
+    def __init__(self, src_install, out, python_site, keep=None, strict=False):
         self.src = os.path.realpath(src_install)
         # keep: the files (paths relative to the install) to copy, or None for all of it (--variant)
         self.keep = keep
+        # strict (--variant): nothing may be bundled from outside the prefix; a file that needs a
+        # library the variant left out is an error, not a reason to copy it in
+        self.strict = strict
         self.out = os.path.realpath(out)
         self.python_site = python_site
         self.origin = {}        # out path -> path it was copied from
@@ -365,6 +368,9 @@ class Packager:
         """Copy a library from outside the prefix in; return its out/ path."""
         if any(f in path for f in FORBIDDEN):
             raise RuntimeError(f"refusing to bundle a Python runtime: {path}")
+        if self.strict:
+            raise RuntimeError(f"a file of the variant needs {path}, which is not in the prefix: "
+                               "left out of the variant (a third-party prefix, or a package outside its closure)")
         fw = framework_root(path)
         if fw:
             root, rel = fw
@@ -716,7 +722,7 @@ def main():
                           + [f"  no install records (install_manifest.txt, install.log) for {n}" for n in no_records]
                           + [f"  the variant lists {n}, which the build lacks" for n in missing]))
             sys.exit(1)
-    p = Packager(a.install, a.out, a.python_site, keep)
+    p = Packager(a.install, a.out, a.python_site, keep, strict=bool(a.variant))
     p.stage()
     if not a.variant:
         p.add_pyside2()
