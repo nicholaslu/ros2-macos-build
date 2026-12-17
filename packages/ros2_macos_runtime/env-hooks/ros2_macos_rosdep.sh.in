@@ -1,7 +1,8 @@
 # Point rosdep at the sources ros2-macos-rosdep-init wrote (~/.ros/rosdep/sources.list.d), so no
 # /etc/ros/rosdep (sudo) is needed. Only when that file exists and ROSDEP_SOURCE_PATH is not set.
 # Sourced by bash, zsh and sh: silent.
-_ros2_macos_rosdep_dir="${HOME:-}/.ros/rosdep/sources.list.d"
+# The same directory as the helper: ROS2_MACOS_ROSDEP_DIR if set.
+_ros2_macos_rosdep_dir="${ROS2_MACOS_ROSDEP_DIR:-${HOME:-}/.ros/rosdep/sources.list.d}"
 if [ -z "${ROSDEP_SOURCE_PATH:-}" ] && [ -f "$_ros2_macos_rosdep_dir/10-ros2-macos.list" ]; then
   ROSDEP_SOURCE_PATH="$_ros2_macos_rosdep_dir"
   export ROSDEP_SOURCE_PATH
