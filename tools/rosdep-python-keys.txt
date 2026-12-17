@@ -1,0 +1,24 @@
+# pip name: the rosdep keys (rosdistro's rosdep/python.yaml) a requirements file's package satisfies.
+# tools/rosdep_yaml.py reads it for every package of the archive's requirements-*.txt; an
+# unlisted package is an error, and `tools/rosdep_yaml.py check` verifies each key exists.
+# Names are compared case-insensitively with -, _ and . the same.
+argcomplete: python3-argcomplete
+catkin-pkg: python3-catkin-pkg python3-catkin-pkg-modules
+docutils: python3-docutils
+empy: python3-empy
+importlib-metadata: python3-importlib-metadata
+lark: python3-lark-parser
+matplotlib: python3-matplotlib
+netifaces: python3-netifaces
+ntplib: python3-ntplib
+numpy: python3-numpy
+opencv-python: python3-opencv
+packaging: python3-packaging
+psutil: python3-psutil
+pydot: python3-pydot
+pyparsing: python3-pyparsing
+python-dateutil: python3-dateutil
+pyyaml: python3-yaml
+semver: python3-semver
+typing-extensions: python3-typing-extensions
+pillow: python3-pil

@@ -21,6 +21,11 @@ Copies the install into <output dir>, then:
      THIRD_PARTY_LICENSES.md at the top of the prefix from what it found. The *_vendor packages
      the ROS build installs into opt/ are listed there too, with the licence files they have.
 
+With --variant ros-base only the files of the ros-base closure (tools/rosbase.py) are copied, only
+the third-party prefixes they need are added, and nothing is bundled from outside the prefix: a file
+that needs a library left out of the archive is an error ("cannot resolve ..."). Both kinds of archive
+get share/ros2_macos/: the requirement files and the rosdep rules (tools/rosdep_yaml.py).
+
 Run tools/check_relocatable.py on the result.
 """
 import argparse
@@ -33,6 +38,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import macho  # noqa: E402
+import rosbase  # noqa: E402
+import rosdep_yaml  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 BUNDLED_LIB = "opt/bundled/lib"
 BUNDLED_FRAMEWORKS = "opt/bundled/Frameworks"
@@ -81,7 +90,8 @@ def write_third_party(out, name, rows, vendors):
     ]
     for lib, version, licence, where, count in rows:
         lines.append(f"| {lib} | {version} | {licence} | `{where}` ({count} files) |")
-    lines += ["",
+    if any(r[0] in ("qt6", "pyside6") for r in rows):
+        lines += ["",
               "PySide6 and shiboken6 are the Python packages in `lib/python*/site-packages`; Qt, PySide6 and the",
               "libraries under LGPL are shared libraries here (`opt/qt6`, `libpyside6`, `libshiboken6`).",
               "Replace them by your own builds of the same sources to use a modified version.", ""]
@@ -110,8 +120,16 @@ def framework_root(path):
 
 
 class Packager:
-    def __init__(self, src_install, out, python_site):
+    def __init__(self, src_install, out, python_site, keep=None, strict=False):
         self.src = os.path.realpath(src_install)
+        # keep: the files (paths relative to the install) to copy, or None for all of it (--variant)
+        self.keep = keep
+        # strict (--variant): nothing may be bundled from outside the prefix and the workspace build tree; a file that needs a
+        # library the variant left out is an error, not a reason to copy it in
+        self.strict = strict
+        # The workspace's build tree: a few packages (Humble's tinyxml_vendor, rviz_assimp_vendor) keep
+        # a library there that their binaries link; that is part of the workspace, unlike Homebrew.
+        self.build_root = os.path.join(os.path.dirname(self.src), "build") + os.sep
         self.out = os.path.realpath(out)
         self.python_site = python_site
         self.origin = {}        # out path -> path it was copied from
@@ -126,8 +144,19 @@ class Packager:
     def stage(self):
         if os.path.exists(self.out):
             shutil.rmtree(self.out)
-        log(f"copying {self.src} -> {self.out}")
-        shutil.copytree(self.src, self.out, symlinks=True)
+        log(f"copying {self.src} -> {self.out}" + (f" ({len(self.keep)} files)" if self.keep is not None else ""))
+        ignore = None
+        if self.keep is not None:
+            wanted = set(self.keep)
+            for rel in self.keep:
+                while rel:
+                    rel = os.path.dirname(rel)
+                    wanted.add(rel)
+            def ignore(dirpath, names):
+                rel = os.path.relpath(dirpath, self.src)
+                prefix = "" if rel == "." else rel + os.sep
+                return [n for n in names if prefix + n not in wanted]
+        shutil.copytree(self.src, self.out, symlinks=True, ignore=ignore)
         for path in macho.walk_machos(self.out):
             self.origin[path] = self.src + path[len(self.out):]
 
@@ -191,6 +220,46 @@ class Packager:
         index = os.path.join(self.out, "share", "colcon-core", "packages")
         os.makedirs(index, exist_ok=True)
         open(os.path.join(index, pkg), "w").close()   # no dependencies
+
+    def select_deps(self, deps, run_names):
+        """Of the third-party prefixes `deps` ({name: prefix}), those the staged files need:
+        one a package lists as a dependency under a key of tools/rosdep-keys/<name>.txt (headers and
+        CMake files, which no Mach-O file shows), or a library a staged Mach-O file links, and the
+        prefixes those link in turn. For a variant that is a part of the whole (--variant)."""
+        prefixes = {n: os.path.realpath(p) for n, p in deps.items()}
+        libnames = {}
+        for name, prefix in prefixes.items():
+            names = set()
+            for sub in ("lib", "lib64"):
+                d = os.path.join(prefix, sub)
+                if os.path.isdir(d):
+                    names |= set(os.listdir(d))
+            libnames[name] = names
+        need = set()
+        for name in deps:
+            keys = os.path.join(ROOT, "tools", "rosdep-keys", name + ".txt")
+            if os.path.isfile(keys) and run_names & set(rosdep_yaml.read_lines(keys)):
+                need.add(name)
+
+        def linked(root):
+            found = set()
+            for path in macho.walk_machos(root):
+                for load in macho.read(path).deps:
+                    if macho.is_system(load):
+                        continue
+                    leaf = load.split(".framework/")[0] + ".framework" if ".framework/" in load else os.path.basename(load)
+                    leaf = os.path.basename(leaf)
+                    for name, prefix in prefixes.items():
+                        if load.startswith(prefix + "/") or (not load.startswith("/") and leaf in libnames[name]):
+                            found.add(name)
+            return found
+        need |= linked(self.out)
+        todo = list(need)
+        while todo:
+            for name in linked(prefixes[todo.pop()]) - need:
+                need.add(name)
+                todo.append(name)
+        return need
 
     def add_qt_plugins(self, qt_prefix):
         for sub in QT_PLUGIN_DIRS:
@@ -295,6 +364,9 @@ class Packager:
         """Copy a library from outside the prefix in; return its out/ path."""
         if any(f in path for f in FORBIDDEN):
             raise RuntimeError(f"refusing to bundle a Python runtime: {path}")
+        if self.strict and not os.path.realpath(path).startswith(self.build_root):
+            raise RuntimeError(f"a file of the variant needs {path}, which is not in the prefix: "
+                               "left out of the variant (a third-party prefix, or a package outside its closure)")
         fw = framework_root(path)
         if fw:
             root, rel = fw
@@ -326,6 +398,12 @@ class Packager:
                 # Keep the name the binary asked for (often a versioned symlink).
                 return mapped
             if not candidate.startswith(self.out):
+                # A message package's C libraries are found through the rpath into the build tree
+                # (Humble) as well as in the install: the prefix's own copy, not a second one.
+                if os.path.realpath(candidate).startswith(self.build_root):
+                    own = os.path.join(self.out, "lib", os.path.basename(candidate))
+                    if os.path.exists(own):
+                        return own
                 return self.bundle(candidate)
         # Not found through the binary's own rpaths: look in the prefix by name.
         # colcon installs carry no rpath to the dependency prefixes they linked
@@ -591,6 +669,14 @@ class Packager:
         log(f"rewrote {count} Python shebangs")
 
 
+def ship_requirements(out, requirements, dev_tools):
+    """The requirement files the archive needs, inside it, so an installer needs no checkout."""
+    dest = os.path.join(out, "share", "ros2_macos")
+    os.makedirs(dest, exist_ok=True)
+    shutil.copy(requirements, os.path.join(dest, "requirements-runtime.txt"))
+    shutil.copy(dev_tools, os.path.join(dest, "requirements-dev-tools.txt"))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("install")
@@ -605,16 +691,49 @@ def main():
                          " the PySide6 packages need pyside6=...")
     ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX",
                     help="like --dep, and opt/NAME/bin goes on PATH (repeatable)")
+    ap.add_argument("--variant", choices=["ros-base"],
+                    help="ship only the packages of this variant (the closure of ros2/variants' ros_base, tools/rosbase.py)"
+                         " and of the --dep/--path-dep prefixes they need; needs --build-dir and --variants-dir")
+    ap.add_argument("--build-dir", help="ws/build: the install records of each package (--variant)")
+    ap.add_argument("--variants-dir", help="variants/: ros_core and ros_base package.xml (--variant)")
+    ap.add_argument("--distro", help="name of the rosdep rules file (<distro>.yaml)")
+    ap.add_argument("--requirements", help="this archive's Python requirements, shipped as share/ros2_macos/requirements-runtime.txt")
+    ap.add_argument("--dev-tools", help="requirements-dev-tools.txt, shipped as share/ros2_macos/requirements-dev-tools.txt")
     a = ap.parse_args()
-    p = Packager(a.install, a.out, a.python_site)
+    keep, run_names, metas = None, set(), ["ros_core", "ros_base"]
+    if a.variant:
+        if not (a.build_dir and a.variants_dir):
+            ap.error("--variant needs --build-dir and --variants-dir")
+        if a.python_site or a.licenses or a.qt_prefix:
+            ap.error("--variant ships no PySide6, Qt or Python licences")
+        keep, pkgs, _, no_records, missing = rosbase.select(a.install, a.build_dir, a.variants_dir)
+        log(f"{a.variant}: {len(pkgs)} packages, {len(keep)} files")
+        run_names = rosbase.run_dependency_names(a.install, pkgs)
+        if no_records or missing:
+            log("\n".join(["problems:"]
+                          + [f"  no install records (install_manifest.txt, install.log) for {n}" for n in no_records]
+                          + [f"  the variant lists {n}, which the build lacks" for n in missing]))
+            sys.exit(1)
+    p = Packager(a.install, a.out, a.python_site, keep, strict=bool(a.variant))
     p.stage()
-    p.add_pyside6()
+    if not a.variant:
+        p.add_pyside6()
+    all_deps = {}
+    for spec in a.dep + a.path_dep:
+        name, _, prefix = spec.partition("=")
+        all_deps[name] = prefix
+    chosen = p.select_deps(all_deps, run_names) if a.variant else set(all_deps)
+    if a.variant:
+        log(f"third-party prefixes needed: {', '.join(sorted(chosen)) or 'none'}; left out: "
+            + (", ".join(sorted(set(all_deps) - chosen)) or "none"))
     for spec in a.dep:
         name, _, prefix = spec.partition("=")
-        p.add_dep(name, prefix)
+        if name in chosen:
+            p.add_dep(name, prefix)
     for spec in a.path_dep:
         name, _, prefix = spec.partition("=")
-        p.add_dep(name, prefix, on_path=True)
+        if name in chosen:
+            p.add_dep(name, prefix, on_path=True)
     for spec in a.licenses:
         name, _, src = spec.partition("=")
         p.add_licenses(name, src)
@@ -630,6 +749,10 @@ def main():
     p.check_licenses(["pyside6"] if a.python_site else [])
     if a.build_python:
         p.fix_setup_python(a.build_python)
+    if a.requirements and a.dev_tools:
+        ship_requirements(p.out, a.requirements, a.dev_tools)
+        if a.distro:
+            rosdep_yaml.write(p.out, a.distro, a.requirements, metas)
     if p.errors:
         log(f"\n{len(p.errors)} problem(s):")
         for e in p.errors[:200]:

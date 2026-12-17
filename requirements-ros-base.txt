@@ -1,0 +1,18 @@
+# Python packages the ros-base prefix needs at run time (ros2 CLI, launch, rclpy and the message
+# packages, rosidl for building on top): requirements-runtime.txt without what only the desktop
+# packages import (OpenCV, matplotlib, pydot, ...). Same pins. Install into a venv of the distro's
+# Python (3.14 for Lyrical); see README. Chosen from the imports of the packages in the
+# ros-base closure (tools/rosbase.py) and checked by tools/smoke_test.sh --variant ros-base.
+argcomplete==3.7.2
+catkin-pkg==1.1.0
+empy==3.3.4
+importlib_metadata==9.0.0
+lark==1.1.1
+netifaces==0.11.0
+numpy==2.3.5; python_version >= "3.14"   # Ubuntu 26.04: python3-numpy 2.3.5
+numpy==2.4.6; python_version >= "3.11" and python_version < "3.14"
+numpy==2.2.6; python_version < "3.11"   # NumPy 2.3+ needs Python 3.11
+osrf-pycommon==2.0.2   # launch (Lyrical no longer vendors it; PyPI has no 2.1.x, Ubuntu has 2.1.7)
+packaging==26.3
+psutil==7.2.2
+PyYAML==6.0.3

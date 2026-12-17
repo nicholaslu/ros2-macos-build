@@ -1,0 +1,13 @@
+# What Ubuntu's ros-dev-tools installs for ROS 2 development (colcon, vcstool, rosdep and what
+# they need), for the prefix's Python. Pins agree with requirements-build.txt and
+# requirements-runtime.txt: install them into one environment without conflicts.
+# Not needed to run the prefix; shipped at share/ros2_macos/requirements-dev-tools.txt.
+colcon-common-extensions==0.3.0
+colcon-mixin==0.3.2
+vcstool==0.3.0
+rosdep==0.27.0
+rosdistro==1.1.0
+rospkg==1.6.3
+# rosdep and colcon-ros need these; same pins as requirements-runtime.txt
+catkin-pkg==1.1.0
+PyYAML==6.0.3

@@ -3,7 +3,7 @@
 <package format="3">
   <name>ros2_macos_runtime</name>
   <version>0.1.0</version>
-  <description>Environment for the relocatable macOS build: where the bundled Qt plugins are, and the Qt style that draws item-view check boxes.</description>
+  <description>Environment for the relocatable macOS build: where the bundled Qt plugins are, the Qt style that draws item-view check boxes, and ros2-macos-rosdep-init (rosdep sources for the prefix).</description>
   <maintainer email="noreply@example.com">ros2-macos-build</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

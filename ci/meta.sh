@@ -5,6 +5,10 @@
 #
 #   ci/meta.sh
 #
+# Also prints rosbase_archive and rosbase_sums: the ros-base archive made from the same build
+# (ros2-<distro>-ros-base-<slug without the distro>-macos-<arch>, e.g. ros2-lyrical-ros-base-20260807-macos-arm64)
+# and its checksum file (SHA256SUMS-ros-base-<slug without the distro>.txt).
+#
 # Reads GITHUB_REF and GITHUB_SHA (defaults: the current branch and commit). On a tag
 # build it fails unless the tag is release-<distro>-<YYYYMMDD>[-<build>] and agrees
 # with the pin. Release tags mirror ros2/ros2's scheme, with a trailing build number
@@ -66,3 +70,5 @@ echo "slug=${slug}"
 echo "distro=${distro}"
 echo "upstream=${upstream}"
 echo "archive=ros2-${slug}-macos-$(uname -m)"
+echo "rosbase_archive=ros2-${distro}-ros-base-${slug#"${distro}"-}-macos-$(uname -m)"
+echo "rosbase_sums=SHA256SUMS-ros-base-${slug#"${distro}"-}.txt"

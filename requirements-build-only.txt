@@ -1,0 +1,11 @@
+# The build tools of requirements-build.txt without the run-time packages: what a venv for a
+# workspace on the ros-base prefix needs besides requirements-ros-base.txt (tools/smoke_test.sh
+# --variant ros-base --overlay). Same pins as requirements-build.txt, which stays as it is: it is part of the CI cache key of .deps (ci/key.sh)
+# and tools/check_requirements.py fails if the two disagree.
+cmake==3.31.6
+colcon-common-extensions==0.3.0
+setuptools==78.1.1; python_version >= "3.14"
+setuptools==68.1.2; python_version >= "3.11" and python_version < "3.14"
+setuptools==59.6.0; python_version < "3.11"
+vcstool==0.3.0
+wheel==0.47.0

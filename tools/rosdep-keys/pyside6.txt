@@ -1,0 +1,11 @@
+# rosdep keys (rosdistro rosdep/base.yaml, python.yaml) that this library satisfies: nothing to install
+# for them on a machine with the prefix. tools/rosdep_yaml.py reads it for each prefix an archive ships;
+# tools/package.py --variant ros-base also takes the prefix into the archive when a package depends on one.
+python3-pyside6
+python3-pyside6.qtcore
+python3-pyside6.qtgui
+python3-pyside6.qtwidgets
+python3-pyside6.qtnetwork
+python3-pyside6.qtqml
+python3-pyside6.qttest
+python3-pyside6.qtconcurrent

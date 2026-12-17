@@ -1,0 +1,42 @@
+#!/bin/bash
+# Make rosdep know what this prefix provides, without sudo.
+#
+#   ros2-macos-rosdep-init [--no-update]
+#
+# The prefix ships share/ros2_macos/rosdep/<distro>.yaml: every ROS package in it and every system
+# library and Python package it provides, each mapped to "nothing to install" (osx: []), so that
+#   rosdep install --from-paths src --ignore-src -y
+# installs only what is really missing and never a Homebrew copy of a library the prefix has.
+# A relocatable prefix cannot name its own location in the archive, so this writes, for the place
+# the prefix is at now, ~/.ros/rosdep/sources.list.d/10-ros2-macos.list: that yaml first, then the
+# default rosdistro sources (share/ros2_macos/rosdep/sources.list is the template), and runs
+# `rosdep update`. Sourcing the prefix then sets ROSDEP_SOURCE_PATH to that directory (a user's
+# own value is kept), so /etc/ros/rosdep and `sudo rosdep init` are not needed.
+# Run it again after moving the prefix, or to use another prefix's list. Needs `rosdep`
+# (pip install -r share/ros2_macos/requirements-dev-tools.txt).
+#
+# ROS2_MACOS_ROSDEP_DIR overrides the directory. Plain bash 3.2 and POSIX tools.
+set -eu
+PREFIX="$(cd "$(dirname "$0")/.." && pwd -P)"
+TEMPLATE="$PREFIX/share/ros2_macos/rosdep/sources.list"
+DIR="${ROS2_MACOS_ROSDEP_DIR:-$HOME/.ros/rosdep/sources.list.d}"
+update=1
+case "${1:-}" in
+  "") ;;
+  --no-update) update=0 ;;
+  *) echo "usage: ros2-macos-rosdep-init [--no-update]" >&2; exit 2 ;;
+esac
+[ -f "$TEMPLATE" ] || { echo "$TEMPLATE not found: not a ros2-macos prefix" >&2; exit 1; }
+# A file:// URL: the characters of the path that a URL does not allow, escaped.
+url_path="$(printf '%s' "$PREFIX" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')"
+mkdir -p "$DIR"
+sed "s|@PREFIX@|$(printf '%s' "$url_path" | sed 's/[|&\\]/\\&/g')|" "$TEMPLATE" > "$DIR/10-ros2-macos.list.tmp"
+mv "$DIR/10-ros2-macos.list.tmp" "$DIR/10-ros2-macos.list"
+echo "wrote $DIR/10-ros2-macos.list"
+if [ -z "${ROSDEP_SOURCE_PATH:-}" ]; then
+  echo "source the prefix's setup script again (or: export ROSDEP_SOURCE_PATH=\"$DIR\") so rosdep uses it"
+fi
+if [ "$update" = 1 ]; then
+  command -v rosdep >/dev/null 2>&1 || { echo "rosdep not found: pip install -r $PREFIX/share/ros2_macos/requirements-dev-tools.txt" >&2; exit 1; }
+  ROSDEP_SOURCE_PATH="$DIR" rosdep update
+fi
