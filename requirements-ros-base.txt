@@ -8,6 +8,7 @@ catkin-pkg==1.1.0
 empy==3.3.4
 importlib_metadata==9.0.0
 lark==1.1.1
+netifaces==0.11.0   # ros2cli (ros2 topic, node, daemon): the network interfaces
 numpy==1.26.4   # NumPy 1.x as on Ubuntu 22.04 (python3-numpy 1.21.5)
 packaging==26.3
 psutil==7.2.2

@@ -120,6 +120,8 @@ exit(($st & 127) ? 128 + ($st & 127) : $st >> 8);
 PL
 limit() { local s=$1; shift; perl "$WORK/limit.pl" "$s" "$@"; }
 pass=0 fail=0
+# wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
+wait_for() { local n=$(( $1 * 2 )); shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
 check() {  # check <name> <command...>   (an external command is stopped after $CHECK_LIMIT s)
   local name=$1; shift
   if [ "$(type -t "$1")" = file ]; then set -- limit "${CHECK_LIMIT:-600}" "$@"; fi
@@ -280,8 +282,6 @@ check "PyKDL (built for this Python)" python3 -c "import PyKDL; print(PyKDL.Vect
 check "cv_bridge (Python fallback)" python3 -c "from cv_bridge import CvBridge; import numpy as np; m=CvBridge().cv2_to_imgmsg(np.zeros((4,4,3),np.uint8),'bgr8'); print(m.encoding)"
 
 # --- desktop packages: each check runs the package, not just finds it -----------------
-# wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
-wait_for() { local n=$(( $1 * 2 )); shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
 has_node() { ros2 node list 2>/dev/null | grep -qx "$1"; }
 # A node that must come up and stay up: it appears in the graph, and the process is alive.
 node_stays_up() {  # node_stays_up <node name> <ros2 run args...>

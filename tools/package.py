@@ -124,9 +124,12 @@ class Packager:
         self.src = os.path.realpath(src_install)
         # keep: the files (paths relative to the install) to copy, or None for all of it (--variant)
         self.keep = keep
-        # strict (--variant): nothing may be bundled from outside the prefix; a file that needs a
+        # strict (--variant): nothing may be bundled from outside the prefix and the workspace build tree; a file that needs a
         # library the variant left out is an error, not a reason to copy it in
         self.strict = strict
+        # The workspace's build tree: a few packages (Humble's tinyxml_vendor, rviz_assimp_vendor) keep
+        # a library there that their binaries link; that is part of the workspace, unlike Homebrew.
+        self.build_root = os.path.join(os.path.dirname(self.src), "build") + os.sep
         self.out = os.path.realpath(out)
         self.python_site = python_site
         self.origin = {}        # out path -> path it was copied from
@@ -361,7 +364,7 @@ class Packager:
         """Copy a library from outside the prefix in; return its out/ path."""
         if any(f in path for f in FORBIDDEN):
             raise RuntimeError(f"refusing to bundle a Python runtime: {path}")
-        if self.strict:
+        if self.strict and not os.path.realpath(path).startswith(self.build_root):
             raise RuntimeError(f"a file of the variant needs {path}, which is not in the prefix: "
                                "left out of the variant (a third-party prefix, or a package outside its closure)")
         fw = framework_root(path)
@@ -395,6 +398,12 @@ class Packager:
                 # Keep the name the binary asked for (often a versioned symlink).
                 return mapped
             if not candidate.startswith(self.out):
+                # A message package's C libraries are found through the rpath into the build tree
+                # (Humble) as well as in the install: the prefix's own copy, not a second one.
+                if os.path.realpath(candidate).startswith(self.build_root):
+                    own = os.path.join(self.out, "lib", os.path.basename(candidate))
+                    if os.path.exists(own):
+                        return own
                 return self.bundle(candidate)
         # Not found through the binary's own rpaths: look in the prefix by name.
         # colcon installs carry no rpath to the dependency prefixes they linked
