@@ -494,7 +494,8 @@ class Packager:
         only: the prefix-relative files that may be changed (an add-on's own; the core's stay)."""
         count = 0
         share = os.path.join(self.out, "share")
-        dsv_line = re.compile(r"^prepend-non-duplicate;DYLD_LIBRARY_PATH;opt/[^\n]*\n?", re.M)
+        # Jazzy and later write prepend-non-duplicate-if-exists, Humble prepend-non-duplicate.
+        dsv_line = re.compile(r"^prepend-non-duplicate(?:-if-exists)?;DYLD_LIBRARY_PATH;opt/[^\n]*\n?", re.M)
         # Jazzy: `if [ -d "<dir>" ]; then` / the prepend / `fi`; the whole block goes.
         sh_block = re.compile(r'\nif \[ -d "[^"]*/opt/[^"]*" \]; then\n  ament_prepend_unique_value DYLD_LIBRARY_PATH [^\n]*\nfi\n')
         # Humble: the prepend inside an if/else on uname; it becomes a no-op so the if stays valid.
