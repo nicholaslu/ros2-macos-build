@@ -26,8 +26,8 @@ without \`DYLD_LIBRARY_PATH\`.
 
 Package versions match [\`${UPSTREAM}\`](https://github.com/ros2/ros2/releases/tag/${UPSTREAM}),
 except for a small set of macOS patches (see \`patches/\` on the \`${DISTRO}\` branch), the
-packages ROS releases but \`ros2.repos\` does not list (\`vision_opencv\`, \`rqt_image_view\`:
-the version \`apt install\` gives on Ubuntu), and the omission of \`rosidl_rust\`.
+packages ROS releases but \`ros2.repos\` does not list (\`vision_opencv\`, \`rqt_image_view\` and those of
+Ubuntu's desktop packages, e.g. \`xacro\`, \`image_pipeline\`, \`joy\`: the version \`apt install\` gives on Ubuntu), and the omission of \`rosidl_rust\`.
 
 ## Build configuration
 

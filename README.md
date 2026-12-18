@@ -9,8 +9,14 @@ Releases are built by CI (below) and published on the repository's Releases page
 ## Pin
 
 `ros2_macos.repos` is `ros2.repos` of the release in its `# ros2-release:` line,
-minus `ros2-rust/rosidl_rust` and `ros2/rmw_zenoh`, plus `vision_opencv` 4.1.0 and `rqt_image_view` 2.0.7
-(Lyrical's rosdistro versions; marked `# release-bot: follow-apt`, as in ros2-android-build).
+minus `ros2-rust/rosidl_rust` and `ros2/rmw_zenoh`, plus the repositories ros2.repos does not list but Ubuntu's
+`ros-lyrical-desktop` / `ros-lyrical-desktop-full` pull in (marked `# release-bot: follow-apt`, as in
+ros2-android-build: the release bot sets each to the version `apt install` gives): `vision_opencv`,
+`rqt_image_view`, `angles`, `xacro`, `filters`, `vision_msgs`, `diagnostics`, `image_pipeline`,
+`image_transport_plugins`, `rqt_common_plugins`, `joystick_drivers` (only `joy` and `sdl2_vendor`),
+`teleop_twist_keyboard`, `teleop_twist_joy`, `depthimage_to_laserscan` and `laser_filters`.
+Not included from the desktop closures: everything PCL-based (`pcl_msgs`, `pcl_conversions`,
+`pcl_ros`, `perception_pcl`), Gazebo (`gz-*`, `ros_gz`, `sdformat`) and `rosidl_generator_rs`.
 
 `rmw_zenoh` is not included: it builds zenoh-c with Rust, and Ubuntu's desktop package leaves
 it out too (it is `ros-lyrical-rmw-zenoh-cpp`, separate). It will come as an add-on later;
@@ -51,6 +57,9 @@ packages for libraries that are system packages there, so those are built here):
 | GoogleTest | 1.17.0 | static; `ament_find_gtest()` is a plain `find_package(GTest)` in Lyrical |
 | FreeType, assimp | 2.14.2, 6.0.4 | OGRE's fonts, RViz's meshes; zlib from the SDK |
 | OpenCV | 4.14.0 | main modules, bundled codecs, Accelerate; no FFmpeg |
+| Boost headers | 1.90.0 | only what `boost/circular_buffer.hpp` includes (about 350 headers, 7 MB, `opt/boost`), for `filters`; nothing links Boost. `deps/boost/build.sh` compiles a test program against the subset. Licence BSL-1.0 |
+| SDL2 | 2.32.10 | for `joy`. `sdl2_vendor` would download SDL in the middle of the colcon build and keep a copy in its install space; with this prefix on the path it installs nothing (`colcon.meta`), as on Ubuntu |
+| libogg, libtheora | 1.3.6, 1.2.0 | for `theora_image_transport`. libtheora is autotools only; `libtheoraenc` is linked against `libtheoradec` (Mach-O wants its symbols) |
 | Qt | 6.10.2 | qtbase (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Network, Xml, PrintSupport, Concurrent, Test, Sql without drivers), qtsvg, QtUiTools; frameworks, relocatable. The qt-cmake wrappers and Qt's module-build helpers are not shipped |
 | PySide6 | 6.10.2 | see below |
 | Graphviz | 16.1.3 | only `dot`, statically linked with its layout plugins, as `opt/graphviz/bin` on `PATH`: rqt_graph lays graphs out with it through pydot (on Ubuntu `python3-pydot` depends on `graphviz`; rosdep's macOS rule is pip's pydot, which brings no `dot`). Not Ubuntu's 2.42 (2019): nothing links against it. Licence EPL-2.0, `opt/graphviz/share/licenses/graphviz/` |
@@ -120,8 +129,9 @@ left out. `variants/` holds the `package.xml` of `ros_core` and `ros_base` at th
 releases for the pinned release (`# ros2-variants:` in `ros2_macos.repos`; `tools/fetch_variants.sh` fetches
 them: they are not in `ros2.repos`). ros-base has no demos (`demo_nodes_cpp` is in desktop on Ubuntu too).
 
-Sizes of the `release-lyrical-20260807` build: ros-base 218 packages, 218 MB unpacked, 18 MB archive; desktop 390
-packages, 642 MB unpacked, 64 MB archive (Python 3.14).
+Sizes of the `release-lyrical-20260807` build: ros-base 218 packages, 219 MB unpacked, 18 MB archive; desktop 426
+packages, 699 MB unpacked, 67 MB archive (Python 3.14). The desktop-only packages (`image_pipeline`, `xacro`, `joy`, ...) are not
+in ros-base's closure: it is the same 218 packages and the same files as before they were added.
 
 Use one of the two prefixes, not both in one directory (each has its own `THIRD_PARTY_LICENSES.md`, rosdep
 rules and `core.info`). Both carry the Python requirements they need, so an installer needs no checkout:
@@ -243,21 +253,25 @@ needs the interpreter, bad signature, or absolute path in a file used at run tim
 `tools/smoke_test.sh` runs the prefix under `sandbox-exec` with Homebrew (except
 the venv's Python), the build tree and other ROS installs unreadable.
 
-### Results (2026-12-14, `release-lyrical-20260807`, Python 3.14)
+### Results (2026-12-19, `release-lyrical-20260807`, Python 3.14)
 
 | | |
 |---|---|
-| Build | from scratch on a Mac mini (M4, 16 GB, macOS 27.2.1, Xcode 27.2), 5 parallel jobs: dependencies from source in 15 min; then 373 packages, 0 failures, nothing skipped, in 26 min |
-| `check_relocatable.py` | 867 Mach-O files, 0 problems; 0 run-time or build-time files with build paths |
-| `smoke_test.sh --gui --overlay`, prefix unpacked from the archive in a path with a space, fresh Python 3.14 venv | 17/17, twice; not yet tried on a second Mac |
-| Size | prefix 648 MB, `.tar.zst` 81 MB (now `.tar.xz`, about 10% smaller) |
+| Build | dependencies from source (about 12 min; Qt 3.5 min); then 405 packages (373 before the desktop additions), 0 failures, nothing skipped, 16 min 3 s (Apple M4, 16 GB, macOS 27.3, Xcode 27.3) |
+| `check_relocatable.py` | 913 Mach-O files (384 in ros-base), 0 problems; 0 run-time or build-time files with build paths |
+| `smoke_test.sh --overlay`, prefix unpacked from the archive in a path with a space, fresh Python 3.14 venv | desktop 30/30 (10 checks for the desktop packages); ros-base 16/16 (`--variant ros-base`); `--gui` and a second Mac not tried on this build |
+| `rosdep_test.sh` | desktop 23/23, ros-base 14/14 |
+| Size | desktop prefix 699 MB, `.tar.xz` 67 MB; ros-base 219 MB, 18 MB |
 
 Checked: rclpy, `ros2` CLI and `ros2 launch`, C++↔C++ and C++↔Python pub/sub, rosbag2
 record/info, tf2, rqt plugin discovery (Python and C++ plugins), loading and running
 the rqt plugins (the C++ image_view; topic, bag, plot, graph, console) with no error in
-their logs, rqt icons, PyKDL, cv_bridge (Python), RViz rendering; and a workspace built on
+their logs, rqt icons, PyKDL, cv_bridge (Python); the desktop packages (xacro expansion, image_transport's
+compressed/zstd/theora encoders and a Theora decoder on an `image_publisher` stream, `image_proc::RectifyNode` in a component container,
+`joy_node`, `teleop_twist_joy`, `depthimage_to_laserscan` and a `laser_filters` chain starting, `teleop_twist_keyboard`,
+`vision_msgs`, `diagnostic_updater`, `angles` and `camera_calibration` importing); and a workspace built on
 the prefix (`tools/overlay`: custom messages, C++ and Python nodes, cv_bridge/OpenCV in
-C++, an RViz plugin on Qt 6).
+C++, an RViz plugin on Qt 6). RViz rendering (`--gui`) was not run on this build.
 
 **Not yet clean.** As on the other branches, `setup.sh`/`package.sh`/`*.ps1` (and the
 per-package `local_setup.fish` of ament_package) keep the build prefix as a default for
@@ -279,6 +293,9 @@ POSIX sh, PowerShell and fish (bash/zsh locate themselves).
 | `rosbag2_play_options_size_t` | `size_t` is not `uint64_t` on macOS |
 | `rcutils_atomic_init` | clang 21 (Xcode 27) rejects a braced initializer for a scalar `_Atomic` |
 | `rcl_yaml_param_parser_no_c11_threads` | macOS has no C11 `<threads.h>`: `pthread_once` instead of `call_once` |
+| `image_proc_aruco_objdetect` | `image_proc::TrackMarkerNode` includes `opencv2/aruco.hpp`, from opencv_contrib; since OpenCV 4.7 ArUco is in `objdetect` (`ArucoDetector`) and `estimatePoseSingleMarkers` is gone, so the pose is solved with `solvePnP(SOLVEPNP_IPPE_SQUARE)` (what OpenCV's documentation suggests). Ubuntu's OpenCV 4.6 + contrib keeps the old path |
+| `theora_image_transport_find_libraries` | `pkg_check_modules`, which needs a `pkg-config` binary (macOS has none) and whose `-I`/`-L` flags upstream never passed on: found with `find_path`/`find_library`, include directories added |
+| `diagnostic_aggregator_relocatable_example` | `example.launch.py` had the install prefix of the build written into it; it now asks the ament index |
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
 
 Dropped from Jazzy's set: `python_qt_binding_pyside2` (upstream's `python_qt_binding` 2.5.5 selects PySide on
