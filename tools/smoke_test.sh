@@ -209,13 +209,20 @@ if [ "$VARIANT" = ros-base ]; then
     ifaces=$(ros2 interface list) && echo "$ifaces" | grep -q sensor_msgs/msg/Image || { echo "ros2 interface list: no sensor_msgs/msg/Image"; return 1; }
     out=$(ros2 pkg executables tf2_ros) && echo "$out" | grep -q static_transform_publisher || { echo "$out"; return 1; }
     ros2 run tf2_ros static_transform_publisher --frame-id a --child-frame-id b > cli_node.log 2>&1 &
+    # Each query waits: on a slow runner discovery of the node's topic and services can lag
+    # behind the node itself. A failure names the query.
+    local step="node list"
     wait_for 40 bash -c "ros2 node list 2>/dev/null | grep '^/static_transform_publisher' >/dev/null" \
       && node=$(ros2 node list | grep '^/static_transform_publisher' | head -1) \
-      && ros2 param get "$node" frame_id | grep 'String value is: a' >/dev/null \
-      && ros2 topic list | grep -x /tf_static >/dev/null \
-      && ros2 topic info /tf_static | grep 'Publisher count: 1' >/dev/null \
-      && ros2 service list | grep "$node/get_parameters" >/dev/null && ok=0
-    [ $ok -eq 0 ] || tail -5 cli_node.log
+      && step="param get $node frame_id" \
+      && wait_for 20 bash -c "ros2 param get '$node' frame_id 2>/dev/null | grep 'String value is: a' >/dev/null" \
+      && step="topic list has /tf_static" \
+      && wait_for 20 bash -c "ros2 topic list 2>/dev/null | grep -x /tf_static >/dev/null" \
+      && step="topic info /tf_static: 1 publisher" \
+      && wait_for 20 bash -c "ros2 topic info /tf_static 2>/dev/null | grep 'Publisher count: 1' >/dev/null" \
+      && step="service list has $node/get_parameters" \
+      && wait_for 20 bash -c "ros2 service list 2>/dev/null | grep '$node/get_parameters' >/dev/null" && ok=0
+    [ $ok -eq 0 ] || { echo "failed at: $step"; tail -5 cli_node.log; }
     pkill -f "$PREFIX/.*static_transform_publisher"
     return $ok
   }
