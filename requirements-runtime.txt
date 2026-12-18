@@ -25,3 +25,6 @@ pyparsing==3.3.2
 python-dateutil==2.9.0.post0
 PyYAML==6.0.3
 typing_extensions==4.16.0
+# camera_calibration (image_pipeline) compares versions with it; ntplib is diagnostic_common_diagnostics' ntp_monitor
+semver==3.0.2
+ntplib==0.4.0

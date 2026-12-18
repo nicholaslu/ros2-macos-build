@@ -288,6 +288,82 @@ sys.exit(1 if missing else 0)
 \""
 check "PyKDL (built for this Python)" python3 -c "import PyKDL; print(PyKDL.Vector(1,2,3).Norm())"
 check "cv_bridge (Python fallback)" python3 -c "from cv_bridge import CvBridge; import numpy as np; m=CvBridge().cv2_to_imgmsg(np.zeros((4,4,3),np.uint8),'bgr8'); print(m.encoding)"
+# --- desktop packages: each check runs the package, not just finds it -----------------
+has_node() { ros2 node list 2>/dev/null | grep -qx "$1"; }
+# A node that must come up and stay up: it appears in the graph, and the process is alive.
+node_stays_up() {  # node_stays_up <node name> <ros2 run args...>
+  local node=$1 pid ok=1; shift
+  ros2 run "$@" > "node_${node//\//_}.log" 2>&1 & pid=$!
+  wait_for 40 has_node "$node" && sleep 1 && kill -0 $pid 2>/dev/null && ok=0
+  [ $ok -eq 0 ] || tail -5 "node_${node//\//_}.log"
+  pkill -f "$PREFIX/.*${2##*/}"; kill $pid 2>/dev/null; wait $pid 2>/dev/null
+  return $ok
+}
+cat > t.xacro <<'XML'
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="smoke">
+  <xacro:property name="w" value="0.5"/>
+  <xacro:macro name="box_link" params="name size">
+    <link name="${name}"><visual><geometry><box size="${size}"/></geometry></visual></link>
+  </xacro:macro>
+  <xacro:box_link name="base" size="${w * 2} 1 1"/>
+</robot>
+XML
+check "xacro expands properties and macros" bash -c "xacro t.xacro | grep -q 'size=\"1.0 1 1\"'"
+check "image_transport has raw, compressed, compressedDepth, theora, zstd" bash -c \
+  "t=\$(ros2 run image_transport list_transports); for n in raw compressed compressedDepth theora zstd; do echo \"\$t\" | grep -q \"image_transport/\$n\" || { echo \"\$t\"; exit 1; }; done"
+load_rectify() {
+  ros2 run rclcpp_components component_container > container.log 2>&1 & local ok=1
+  wait_for 40 has_node /ComponentManager \
+    && ros2 component load /ComponentManager image_proc image_proc::RectifyNode | grep -q 'Loaded component' && ok=0
+  [ $ok -eq 0 ] || tail -5 container.log
+  pkill -f "$PREFIX/.*component_container"
+  return $ok
+}
+check "image_proc::RectifyNode loads in a component container" load_rectify
+check "joy_node starts without a joystick and stays up" node_stays_up /joy_node joy joy_node
+check "depthimage_to_laserscan node starts" node_stays_up /depthimage_to_laserscan depthimage_to_laserscan depthimage_to_laserscan_node
+check "teleop_twist_keyboard imports" python3 -c "import teleop_twist_keyboard"
+check "teleop_twist_joy node starts" node_stays_up /teleop_twist_joy_node teleop_twist_joy teleop_node
+check "vision_msgs, diagnostic_updater, angles, filters, camera_calibration import" python3 -c \
+  "from vision_msgs.msg import Detection2D; import diagnostic_updater, angles, camera_calibration; print(angles.shortest_angular_distance(0.1, 3.0))"
+# scan_to_scan_filter_chain exits at once if it cannot load the filter plugin it is given.
+cat > laser_chain.yaml <<'YAML'
+scan_to_scan_filter_chain:
+  ros__parameters:
+    filter1:
+      name: range
+      type: laser_filters/LaserScanRangeFilter
+      params: {lower_threshold: 0.1, upper_threshold: 10.0}
+YAML
+check "laser_filters loads a filter chain" node_stays_up /scan_to_scan_filter_chain laser_filters scan_to_scan_filter_chain --ros-args --params-file laser_chain.yaml
+# image_publisher publishes through image_transport; each transport's encoder only runs
+# while somebody subscribes, so a message on its topic means the codec (JPEG, zlib, libtheora)
+# ran. The Theora decoder must be listening before the encoder starts: it needs the stream headers
+# (and a queue deep enough for them, below).
+image_transport_codecs() {
+  local ok=0 pid rep
+  python3 -c "
+import cv2, numpy as np
+img = np.zeros((48, 64, 3), np.uint8); img[:, :, 1] = np.arange(64) * 4; img[:, :, 2] = np.arange(48)[:, None] * 5
+cv2.imwrite('cam.png', img)" || return 1
+  ros2 run image_publisher image_publisher_node cam.png --ros-args -r image_raw:=/cam/image_raw > cam_pub.log 2>&1 & pid=$!
+  # The encoder sends the three header packets in one burst, and a Fast DDS reader that takes the
+  # system default QoS keeps one sample: the decoder would miss the first header and never decode.
+  ros2 run image_transport republish --ros-args -p in_transport:=theora -p out_transport:=raw \
+    -p qos_overrides./cam/image_raw/theora.subscription.history:=keep_last \
+    -p qos_overrides./cam/image_raw/theora.subscription.depth:=20 \
+    -r in/theora:=/cam/image_raw/theora -r out:=/cam_dec > cam_dec.log 2>&1 & rep=$!
+  limit 60 ros2 topic echo --once --no-arr /cam_dec sensor_msgs/msg/Image | grep -q 'width: 64' \
+    || { echo "theora: no decoded image"; tail -3 cam_dec.log; ok=1; }
+  limit 60 ros2 topic echo --once --no-arr /cam/image_raw/compressed sensor_msgs/msg/CompressedImage | grep -q 'format: bgr8; jpeg' \
+    || { echo "compressed: no JPEG"; ok=1; }
+  limit 60 ros2 topic echo --once --no-arr /cam/image_raw/zstd sensor_msgs/msg/CompressedImage | grep -q 'format: zstd' \
+    || { echo "zstd: no message"; ok=1; }
+  kill $pid $rep 2>/dev/null; pkill -f "$PREFIX/.*image_publisher_node"; pkill -f "$PREFIX/.*republish"
+  return $ok
+}
+check "image_publisher -> compressed, zstd and theora (encode + decode)" image_transport_codecs
 if [ "$GUI" = "--gui" ]; then
   check "rviz2 starts and renders" bash -c "perl $WORK/limit.pl 15 rviz2 > rviz.log 2>&1; grep -q 'OpenGl version' rviz.log && ! grep -qiE 'segmentation|abort|Library not loaded' rviz.log"
 fi

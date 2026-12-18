@@ -100,7 +100,7 @@ if out=$("$VENV/bin/python" "$(dirname "${BASH_SOURCE[0]}")/rosdep_yaml.py" chec
 # 4. What this archive provides, and what it does not.
 provided="eigen python3-numpy python3-yaml rclcpp"
 absent=""
-if [[ "$VARIANT" == desktop ]]; then provided+=" libopencv-dev python3-matplotlib freetype"; else absent="libopencv-dev python3-matplotlib freetype"; fi
+if [[ "$VARIANT" == desktop ]]; then provided+=" libopencv-dev python3-matplotlib freetype sdl2 libogg libtheora libboost-dev python3-semver python3-ntplib xacro joy image_proc"; else absent="libopencv-dev python3-matplotlib freetype"; fi
 for key in $provided; do
   r="$(resolved "$MINE" "$key")"
   if [[ -z "$r" ]]; then ok "$VARIANT archive provides $key: nothing to install"; else bad "$VARIANT archive provides $key" "rosdep would install '$r'"; fi
