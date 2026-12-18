@@ -1,0 +1,35 @@
+diff --git a/src/ros/diagnostics/diagnostic_aggregator/example/example.launch.py.in b/src/ros/diagnostics/diagnostic_aggregator/example/example.launch.py.in
+index 81a7492..17ecda9 100644
+--- a/src/ros/diagnostics/diagnostic_aggregator/example/example.launch.py.in
++++ b/src/ros/diagnostics/diagnostic_aggregator/example/example.launch.py.in
+@@ -1,10 +1,16 @@
+ """Launch analyzer loader with parameters from yaml."""
+ 
++import os
++
++from ament_index_python.packages import get_package_share_directory
+ import launch
+ import launch_ros.actions
+ 
+-analyzer_params_filepath = "@ANALYZER_PARAMS_FILEPATH@"
+-add_analyzer_params_filepath = "@ADD_ANALYZER_PARAMS_FILEPATH@"
++# Located at run time: the install prefix of the build is not where a relocated
++# package ends up.
++_share = get_package_share_directory('diagnostic_aggregator')
++analyzer_params_filepath = os.path.join(_share, 'example_analyzers.yaml')
++add_analyzer_params_filepath = os.path.join(_share, 'example_add_analyzers.yaml')
+ 
+ 
+ def generate_launch_description():
+diff --git a/src/ros/diagnostics/diagnostic_aggregator/package.xml b/src/ros/diagnostics/diagnostic_aggregator/package.xml
+index b1462c6..a9a56d1 100644
+--- a/src/ros/diagnostics/diagnostic_aggregator/package.xml
++++ b/src/ros/diagnostics/diagnostic_aggregator/package.xml
+@@ -25,6 +25,7 @@
+   <build_depend>std_msgs</build_depend>
+ 
+   <depend>rclpy</depend>
++  <exec_depend>ament_index_python</exec_depend>
+ 
+   <test_depend>ament_cmake_gtest</test_depend>
+   <test_depend>ament_cmake_pytest</test_depend>
