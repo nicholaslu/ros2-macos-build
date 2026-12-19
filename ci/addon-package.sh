@@ -17,12 +17,14 @@ version="$("addons/$addon/version.sh")"
 mkdir -p out
 work="$CI_ROOT/.addon-scratch/package-$addon"
 
+# The commit the archive is built from (as ci/meta.sh); a tree with uncommitted changes to tracked files says so in the SOURCE files.
+dirty=""; [[ -z "$(git status --porcelain --untracked-files=no)" ]] || dirty=1
 dep_args=()
 while read -r dep; do dep_args+=(--dep "$dep=$CI_ROOT/.deps/$dep"); done < <(addon_deps "$addon")
 
 .venv/bin/python3 tools/package_addon.py --name "$addon" --version "$version" \
   --core-archive "$core_archive" --overlay "ws-addon-$addon/install" --out "$work" \
-  --archive "$CI_ROOT/out/$name.tar.xz" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
+  --commit "${GITHUB_SHA:-$(git rev-parse HEAD)}" ${dirty:+--dirty} --archive "$CI_ROOT/out/$name.tar.xz" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
   "${dep_args[@]}"
 prefix="$(ls -d "$work"/*/ | head -1)"
 
@@ -33,3 +35,13 @@ group "check_relocatable (core + add-on)"
 endgroup
 sums="$(addon_sums "$addon")"
 (cd out && shasum -a 256 "$name.tar.xz" > "$sums" && cat "$sums")
+
+# On a CI runner (about 14 GB free) what the archive was made of is not needed any more: the smoke test unpacks the
+# archives, and the failure upload wants only ws-addon-<name>/log. Locally (no GITHUB_ACTIONS, CI_CLEAN unset) all of it stays.
+if [[ -n "${GITHUB_ACTIONS:-}" || "${CI_CLEAN:-}" == 1 ]]; then
+  group "free disk space"
+  df -h "$CI_ROOT" | tail -1
+  rm -rf "ws-addon-$addon/build" "ws-addon-$addon/install" "ws-addon-$addon/src" "$work" "$ADDON_SCRATCH" .deps
+  df -h "$CI_ROOT" | tail -1
+  endgroup
+fi

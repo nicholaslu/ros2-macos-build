@@ -77,5 +77,15 @@ its rosdep rules (\`share/ros2_macos/rosdep\`, \`ros2-macos-rosdep-init\`), so i
 Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-${release}-macos-$(uname -m).tar.xz\`
 (checksums in \`SHA256SUMS-<name>-${release}.txt\`; \`${release}\` is the release's date). Unpack one into the directory the core is in; it adds files to the
 core's prefix and never replaces one. \`ros2-macos-addon list | check | remove <name>\` manages them;
-see "Add-ons" in the \`${DISTRO}\` branch's README.
+see "Add-ons" in the \`${DISTRO}\` branch's README. This release has:
+
+- \`nav2\`: Nav2 with BehaviorTree.CPP, slam_toolbox, robot_localization and ros2_control.
+- \`gazebo\`: Gazebo Harmonic (the \`gz_*_vendor\` packages) and \`ros_gz\` (\`ros_gz_sim\`, \`ros_gz_bridge\`, \`ros_gz_image\`,
+  \`ros_gz_interfaces\`), rendering with Ogre-next on Metal. Both add-ons can be unpacked into one prefix, in either
+  order, and removed in either order. **Licence note:** the \`gazebo\` add-on contains Qt Charts 5.15, which is GPL-3.0-only
+  (no LGPL option; the rest of the add-on is under its own licences). Gazebo's GUI loads it only when a plotting panel is
+  opened; whoever does not want it can delete its files, which are listed in the archive in
+  \`opt/qt5/share/licenses/qtcharts/NOTE\` (only those two panels stop working).
+  The source of the LGPL and GPL libraries (tarball, sha256, repository and commit of the build script) is named in the SOURCE file in
+  \`opt/<name>/share/licenses/<name>/\`.
 EOF

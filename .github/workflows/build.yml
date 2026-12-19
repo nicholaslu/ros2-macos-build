@@ -309,10 +309,124 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The Gazebo add-on: the same steps as Nav2's. Much more to build (Ogre-next, DART, Qt Quick, GDAL, FFmpeg ...:
+  # about 1.5 h on a 3-core runner by estimate, see the README); its third-party prefixes have a cache of their own.
+  # Its smoke test renders on Metal and reports SKIP when the runner (a virtual machine) has no Metal device.
+  addon-gazebo:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 350
+    env:
+      ADDON: gazebo
+      # Into run: steps through the environment, never interpolated into the script.
+      CORE_ARCHIVE: ${{ needs.build.outputs.archive }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Resolve build metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ci/meta.sh --addon "$ADDON" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          df -h /
+
+      # python@3.x and zstd (no llvm: no PySide2 here), then .venv, which has colcon.
+      - name: Install build tools
+        run: ADDON=1 ci/setup.sh
+
+      - name: Download the core archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: ${{ needs.build.outputs.archive }}
+          path: out
+
+      - name: Unpack the core
+        run: ci/addon-core.sh "out/$CORE_ARCHIVE.tar.xz"
+
+      - name: Cache key for the add-on's .deps
+        id: key
+        run: |
+          set -euo pipefail
+          ci/key.sh --addon "$ADDON" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "key=$(ci/key.sh --addon "$ADDON" --key)"
+            echo "paths<<EOF"
+            ci/key.sh --addon "$ADDON" --paths
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore .deps
+        id: deps-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: ${{ steps.key.outputs.paths }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build the add-on's third-party dependencies
+        run: ci/addon-deps.sh "$ADDON"
+
+      - name: Save .deps
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: ${{ steps.key.outputs.paths }}
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build the workspace
+        run: ci/addon-workspace.sh "$ADDON"
+
+      - name: Package
+        run: ci/addon-package.sh "$ADDON" "out/$CORE_ARCHIVE.tar.xz"
+
+      # Both archives unpacked into one directory with a space in its name, a fresh venv,
+      # the core's checks and the add-on's, under the same sandbox.
+      - name: Smoke test
+        env:
+          GUI: ${{ inputs.gui }}
+          SMOKE_LOG_DIR: smoke-logs
+        run: |
+          if [ "$GUI" = true ]; then
+            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.xz" --gui
+          else
+            ci/addon-smoke.sh "$ADDON" "out/$CORE_ARCHIVE.tar.xz"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: ${{ steps.meta.outputs.addon_archive }}
+          path: |
+            out/${{ steps.meta.outputs.addon_archive }}.tar.xz
+            out/${{ steps.meta.outputs.addon_sums }}
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: logs-${{ steps.meta.outputs.slug }}-gazebo
+          path: |
+            ws-addon-gazebo/log
+            !ws-addon-gazebo/log/latest*
+            smoke-logs
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Publishes a tag build once the core, every add-on and the smoke tests passed. The only job with
   # write access to the repository; it runs no build code, only gh with the files built above.
   release:
-    needs: [build, addon-nav2]
+    needs: [build, addon-nav2, addon-gazebo]
     if: needs.build.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -354,7 +468,7 @@ jobs:
   # request into the distro branch and mentions the repository owner: ready for
   # review when the build passed, a draft asking for patch fixes when it failed.
   report:
-    needs: [build, addon-nav2]
+    needs: [build, addon-nav2, addon-gazebo]
     if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref_name, 'bot/') }}
     runs-on: ubuntu-latest
     permissions:
@@ -371,7 +485,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # success only if the core and every add-on built (an add-on is skipped when the core fails)
-          RESULT: ${{ (needs.build.result == 'success' && needs.addon-nav2.result == 'success') && 'success' || 'failure' }}
+          RESULT: ${{ (needs.build.result == 'success' && needs.addon-nav2.result == 'success' && needs.addon-gazebo.result == 'success') && 'success' || 'failure' }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
