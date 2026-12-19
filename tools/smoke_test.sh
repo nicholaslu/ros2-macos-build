@@ -129,12 +129,16 @@ exit 124 if $timeout;
 exit(($st & 127) ? 128 + ($st & 127) : $st >> 8);
 PL
 limit() { local s=$1; shift; perl "$WORK/limit.pl" "$s" "$@"; }
-pass=0 fail=0
+pass=0 fail=0 skipped=0
 check() {  # check <name> <command...>   (an external command is stopped after $CHECK_LIMIT s)
   local name=$1; shift
   if [ "$(type -t "$1")" = file ]; then set -- limit "${CHECK_LIMIT:-600}" "$@"; fi
   if out=$("$@" 2>&1); then echo "PASS  $name"; pass=$((pass+1))
   else echo "FAIL  $name"; echo "$out" | tail -15 | sed 's/^/      /'; fail=$((fail+1)); fi
+}
+
+skip() {  # skip <name> <reason>: a check that cannot run on this machine; it says so and is counted, never a PASS
+  echo "SKIP  $1: $2"; skipped=$((skipped+1))
 }
 
 # wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
@@ -399,7 +403,7 @@ for addon in $ADDONS; do
   echo "--- add-on $addon"
   source "$ROOT/addons/$addon/smoke.sh"
 done
-echo "passed $pass, failed $fail"
+echo "passed $pass, failed $fail, skipped $skipped"
 [ "$fail" -eq 0 ]
 EOS
 
