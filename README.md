@@ -269,6 +269,7 @@ prefix and installed **into** it, like `apt install ros-jazzy-navigation2` adds 
 | Add-on | Archive | Contents |
 |---|---|---|
 | `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.xz` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, ros2_control and its controllers, joint_state_publisher, the TurtleBot 3/4 robot descriptions; see "The Nav2 add-on" |
+| `gazebo` | `ros2-jazzy-gazebo-<release>-macos-arm64.tar.xz` | Gazebo Harmonic (the `gz_*_vendor` packages: Gazebo Sim with DART and Bullet physics, Ogre-next rendering on Metal, the Qt Quick GUI), `ros_gz` (`ros_gz_sim`, `ros_gz_bridge`, `ros_gz_image`, `ros_gz_interfaces`) and its message packages; see "The Gazebo add-on" |
 
 **Archive names.** `ros2-<distro>-<addon>-<release>-macos-<arch>.tar.xz`, where `<release>` is the core's slug without the distro (`20260618`, `20260618-1` for a respin, the commit's 7 hex digits on a branch build): the add-on says which core it belongs to; checksums in `SHA256SUMS-<addon>-<release>.txt`. `ci/meta.sh --addon <name>` is the one place that builds the names.
 
@@ -293,9 +294,13 @@ branch).
 - *An add-on only adds files.* `tools/package_addon.py` compares every path of the overlay and
   of its third-party prefixes with the core archive's file list and fails on a collision; it also
   hashes every core file before and after, so no step can have touched one. Libraries both the
-  core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`; one that two
-  add-ons need but the core does not (OMPL: Nav2's `nav2_smac_planner`, MoveIt next) belongs to
-  the first add-on, as `opt/ompl`, and the later one depends on it.
+  core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`. **Add-ons are independent of each other**: each can be unpacked
+  and removed alone, in any order, and the files of two add-ons never overlap (`ros2-macos-addon remove` deletes the
+  manifest's files and nothing else). A library two add-ons need but the core does not has a name of its own in each:
+  Nav2's `opt/zeromq` and `opt/fmt`, Gazebo's `opt/gz_zeromq` and `opt/gz_fmt` (same versions, separate files, each with its
+  own `*_macos_dep` pseudo-package and licence texts). There is no add-on that another one depends on.
+  Files an add-on needs *inside* a prefix of the core (Gazebo's Qt Quick modules: new files under the core's `opt/qt5`)
+  are new files there like any other: a path the core has is still a collision.
 - *Everything is relative to one prefix.* The add-on's Mach-O files get `@loader_path` rpaths
   exactly as the core's (`tools/package.py`), pointing into the same prefix.
 - *An add-on is bound to its core.* The core records its slug (`<distro>-<YYYYMMDD>[-<build>]`
@@ -315,8 +320,13 @@ branch).
 `# release-bot: follow-apt` follow Ubuntu's apt through the release bot), `deps.txt` and
 `deps/<lib>/build.sh` (third-party libraries, built against the unpacked core by
 `addons/build_deps.sh`), `patches/`, `ignore.txt` (packages not built), `colcon.meta`,
-`requirements.txt` and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml`.
-Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.py` and `ci/addon-*.sh`.
+`requirements.txt`, `requirements-build.txt` (build tools run from the build venv, pinned: `addons/build_deps.sh` and
+`addons/build.sh` install it) and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml`.
+A dependency prefix may carry `share/macos_dep.dsv` (lines `prepend-non-duplicate-if-exists;GDAL_DATA;share/gdal`: an
+environment variable and a path inside the prefix; the packager makes them the prefix's colcon hook, relative to the
+install prefix) and a `.merge-into-core` marker (a path such as `opt/qt5`: its files are added to that prefix of the core,
+for the workspace build by `addons/build.sh` and in the archive by `tools/package_addon.py`, instead of an `opt/<name>` of
+their own). Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.py` and `ci/addon-*.sh`.
 
 ### The Nav2 add-on
 
@@ -339,12 +349,12 @@ Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.p
 workspaces of your own that use it).
 
 Left out: `nav2_system_tests`; `nav2_minimal_tb4_sim` and the Gazebo half of the TurtleBot 3 package (`nav2_minimal_tb3_sim` is installed for its URDF and
-meshes; its Gazebo launch files need `ros_gz`, which is not here); `ros_gz_*`; `sdformat_urdf` (hardware_interface exec-depends on it for SDF
-robot descriptions; it pulls sdformat and Gazebo); the other 30 packages of ros2_controllers; ros2_control's test packages; `geodesy` (needs pyproj;
+meshes; its Gazebo launch files need `ros_gz`, which is the Gazebo add-on's); `ros_gz_*` and `sdformat_urdf` (hardware_interface exec-depends on it for SDF
+robot descriptions; it pulls sdformat and Gazebo): the Gazebo add-on's; the other 30 packages of ros2_controllers; ros2_control's test packages; `geodesy` (needs pyproj;
 `robot_localization` needs only `geographic_msgs`). Of `nav2_bringup`'s launch files `bringup_launch.py`, `localization_launch.py`, `navigation_launch.py`,
 `slam_launch.py`, `rviz_launch.py`, **`tb3_loopback_simulation.launch.py` and `tb4_loopback_simulation.launch.py`** (a whole simulated robot without
 Gazebo; publish an initial pose, as RViz's "2D Pose Estimate" does) work; `tb3_simulation_launch.py`, `tb4_simulation_launch.py`,
-`cloned_multi_tb3_simulation_launch.py` and `unique_multi_tb3_simulation_launch.py` need the (future) Gazebo add-on.
+`cloned_multi_tb3_simulation_launch.py` and `unique_multi_tb3_simulation_launch.py` need `ros_gz`, which the Gazebo add-on has (Nav2 does not depend on it, and it does not depend on Nav2; running these launch files with both is **not tested**).
 
 ros2_control on macOS: realtime_tools already has macOS code paths in jazzy (`SCHED_FIFO` through `pthread_setschedparam`, which works
 unprivileged here: "Successful set up FIFO RT scheduling policy with priority 50"; memory locking and CPU affinity are reported as unsupported
@@ -426,6 +436,126 @@ Added with ros2_control: `controller_manager` with mock hardware (a URDF with `m
 the ros2_control libraries load; `rqt_controller_manager` loads under PySide2; `joint_state_publisher_gui` starts under PySide2; `tb4_loopback_simulation.launch.py` and
 `tb3_loopback_simulation.launch.py` (headless, composed, with MPPI) come up, take an initial pose, and a `NavigateToPose` goal succeeds.
 
+### The Gazebo add-on
+
+`addons/gazebo/addon.repos` pins what Ubuntu's apt has for jazzy (`# release-bot: follow-apt`, 21 repositories):
+
+- **Gazebo Harmonic** as the `gz_*_vendor` packages of gazebo-release: gz_tools 0.0.8, gz_msgs 0.0.8, gz_transport 0.0.9, gz_common 0.0.10,
+  gz_plugin 0.0.5, gz_fuel_tools 0.0.6, gz_physics 0.0.10, gz_rendering 0.0.8, gz_sensors 0.0.7, gz_gui 0.0.5, gz_sim 0.0.13,
+  gz_launch 0.0.6, sdformat 0.0.14, gz_ogre_next 0.0.5 (Ogre-next 2.3) and gz_dartsim 0.0.3 (DART 6.13). `gz_cmake`, `gz_math` and `gz_utils` are the core's
+  (`opt/gz_*_vendor`, for `rviz_default_plugins` and others). Gazebo Sim 8.x with the DART and Bullet (featherstone) physics engines, ogre2 rendering on Metal, the Qt Quick GUI.
+- **ros_gz** 1.0.25: `ros_gz` (metapackage), `ros_gz_bridge`, `ros_gz_image`, `ros_gz_interfaces`, `ros_gz_sim`, `ros_gz_sim_demos`
+  and their message packages **actuator_msgs** 0.0.1, **gps_msgs** 3.1.1 (of gps_umd), **marine_acoustic_msgs** and **marine_sensor_msgs** 2.1.0,
+  **simulation_interfaces** 1.5.1 and **sdformat_urdf** 1.0.2.
+
+Ubuntu's `ros-jazzy-simulation` (0.11.0) is `ros-jazzy-ros-base` plus `ros_gz_bridge`, `ros_gz_image`, `ros_gz_interfaces` and `ros_gz_sim`: **all four are in**
+(ros-base is the core's), with what they need. Of Ubuntu's `ros-jazzy-ros-gz` the packages are in, except `ros_gz_point_cloud` (not an apt package, nor a dependency of the
+other six); `test_ros_gz_bridge` is not built. Not in: `gps_tools` and `gpsd_client` (need libgps), the `gz.sim` Python bindings and Python-written systems (no pybind11, see the patches), WebEngine. (Qt Charts *is* in, as a separate dependency: GPL-3.0-only, see Licences.)
+
+27 ROS packages (and 19 `*_macos_dep` pseudo-packages for the libraries below), 14732 files, 422 MB unpacked, archive 56.1 MB
+(`ros2-macos-addon list` shows `Gazebo Harmonic (ros_gz 1.0.25)`; 2390 of the files are Qt Quick's and 342 Qt Charts', new files under the core's `opt/qt5`). Running it needs only the core's venv
+(`addons/gazebo/requirements.txt` has no packages); *building* it needs `meson`, `ninja` and `pkgconf` in the build venv
+(`addons/gazebo/requirements-build.txt`, installed by `addons/build_deps.sh`): GLib's build runs meson, GTS and FFmpeg look for `pkg-config`, and nothing comes from Homebrew.
+
+The `gz` command is a Ruby script that runs with the macOS `ruby` (`/usr/bin/ruby`, 2.6) and calls the helper programs of the libraries (`gz-sim-server`, `gz-transport-topic`, ...);
+`addons/gazebo/relocate_gz_tools.py` makes it independent of the install path (paths with a space; the libraries' YAML files and the deprecated path macros in
+their `config.hh`, which become paths relative to the library). `GZ_ENABLE_RELOCATABLE_INSTALL` is on, so the libraries find their plugins and data from where they are loaded.
+Gazebo Transport discovers peers by multicast: on a machine where that fails ("Exception sending a multicast message: No route to host", a VPN or several interfaces)
+set `GZ_IP=127.0.0.1` (the smoke test does).
+
+Third-party libraries, from source into `.deps/<name>` (`addons/gazebo/deps/<name>/build.sh`) and shipped as `opt/<name>`, Ubuntu 24.04's versions;
+each is fetched with a pinned sha256. Build times: 10 cores, against the unpacked core. Sizes are the installed prefix (`du`).
+
+| | Version | Installed | Build | Used by |
+|---|---|---|---|---|
+| protobuf | 3.21.12 | 8.7 MB | 19 s | gz-msgs, gz-transport (the version Gazebo Harmonic is built against) |
+| libzmq, cppzmq (`opt/gz_zeromq`) | 4.3.5, 4.10.0 | 1.0 MB | 11 s | gz-transport; no CURVE. Nav2's own copy is `opt/zeromq` |
+| jsoncpp | 1.9.5 | 0.4 MB | 3 s | gz-sim, gz-fuel-tools |
+| libzip | 1.7.3 | 0.2 MB | 10 s | gz-fuel-tools; no encryption backends, no lzma/zstd |
+| gflags | 2.2.2 | 0.4 MB | 3 s | gz-fuel-tools, gz-launch |
+| RapidJSON | 1.1.0 | 0.6 MB | 1 s | Ogre-next's HLMS JSON materials (headers) |
+| zziplib | 0.13.72 | 0.2 MB | 4 s | Ogre-next (zip archives) |
+| {fmt} (`opt/gz_fmt`) | 9.1.0 | 0.7 MB | 2 s | gz-transport, DART. Nav2's own copy is `opt/fmt` |
+| PCRE2 | 10.42 | 1.8 MB | 6 s | GLib |
+| GLib | 2.80.0 | 7.3 MB | 31 s | GTS. Meson runs with `--wrap-mode=nodownload`: libintl is proxy-libintl (commit c03e1a74, the `0.4` tag, fetched as a tarball with a pinned sha256) and gvdb (commit 0854af0f, sha256) is unpacked into its `subprojects/`; libffi is macOS's own (`/usr/lib/libffi.dylib`, headers from the SDK), so none is shipped; `libgirepository` is not installed (nothing needs it) |
+| GTS | 0.7.6 | 0.5 MB | 12 s | gz-common graphics (mesh CSG, triangulation) |
+| FreeImage | 3.18.0 | 7.2 MB | 17 s | gz-common graphics (images, heightmaps), Ogre-next; its bundled codecs, as upstream ships them (Ubuntu links system ones); `Makefile.gnu` linked into one dylib |
+| libccd | 2.1 | 0.1 MB | 2 s | FCL |
+| FCL | 0.7.0 | 8.5 MB | 21 s | DART collision |
+| ODE | 0.16.2 | 1.3 MB | 9 s | DART's `collision-ode` component, which gz-physics' dartsim plugin requires; double precision as Ubuntu |
+| PROJ | 9.4.0 | 13.4 MB | 29 s | GDAL; `PROJ_DATA` is set by the add-on's colcon hook |
+| GDAL | 3.8.4 | 13.3 MB | 44 s | gz-common geospatial (heightmaps from DEM files), which gz-rendering requires; `GDAL_DATA` set by a hook; always-built drivers plus GeoTIFF, no Python |
+| FFmpeg | 6.1.1 | 20.4 MB | 55 s | gz-common av (gz-sim's video recorder); **LGPL, shared libraries**, FFmpeg's own codecs plus VideoToolbox, no x264/x265, nothing GPL or nonfree (the configure log is checked) |
+| CLI11 | 2.4.1 | 0.5 MB | 2 s | ros_gz_sim (header-only) |
+| Qt Quick | 5.15.19 | 46.8 MB | 243 s | gz-gui and gz-sim's GUI: qtdeclarative (QtQml, QtQuick), quickcontrols (1 and 2), graphicaleffects, location; built with the core's `qmake` against its Qt 5.15.19; **new files under `opt/qt5`** |
+| Qt Charts | 5.15.19 | 3.6 MB | 32 s | gz-gui's `TransportPlotting` and gz-sim's `Plotting` panels (`import QtCharts` in QML that is compiled into the libraries as Qt resources, so no installed `.qml` file shows it); **GPL-3.0-only, a dependency of its own** (`addons/gazebo/deps/qtcharts`), **new files under `opt/qt5`** |
+
+Qt Quick and Qt Charts are built in a copy of the core's `opt/qt5` (qmake does not cope with a space in its prefix and resolves symlinks; the Qt Charts copy also has Qt Quick's files,
+which gz-gui's QML needs next to it), the files each adds are copied to `.deps/qtquick` and `.deps/qtcharts` (the shared code is `addons/gazebo/deps/qt_modules.sh`), and `tools/package_addon.py`
+puts them into the core's `opt/qt5` of the archive: a file the core already has is an error, and the packager hashes all 60539 files of the core before and after (the check printed
+`all 60539 core files are unchanged`). Qt Charts is exactly what the module adds to the core plus Qt Quick (342 manifest entries: the framework with its headers, the QML plugin `qml/QtCharts`, a pkg-config file,
+CMake and qmake module files, the licence directory). No WebEngine. Both modules' source tarballs are checked against Qt's published sha256 (Qt Charts: `6cbe053a...a943f1`) and
+each `opt/qt5/share/licenses/<name>/SOURCE` says where the corresponding source is (URL, sha256, the build script of this repository); the same file exists for the other LGPL and GPL libraries.
+
+Patches (`addons/gazebo/patches/`):
+
+| Patch | Why |
+|---|---|
+| `gz_ogre_next_vendor_macos` | the vendor package's CMake had no macOS branch: Metal render system, no Vulkan/GLX/EGL, dylibs with `@rpath` install names, FreeType and zlib from what the add-on has |
+| `gz_ogre_next_vendor_xcode_patches` | the two patches Ogre-next needs for current Xcode (the OSRF backport of "support for Xcode 16.3" and finding the SDK with `xcrun`), applied by the vendor package's own patch step |
+| `gz_rendering_vendor_skip_ogre1` | gz-rendering would build its legacy Ogre 1 plugin on the OGRE 1.12 found from `rviz_ogre_vendor`; only ogre2 here (`-DSKIP_ogre=TRUE`, also OptiX) |
+| `gz_dartsim_vendor_no_werror` | DART turns warnings into errors for a git checkout; current Apple Clang warns in its bundled imgui |
+| `gz_sim_vendor_no_pybind11` | libgz-sim would embed one Python (a link to a libpython) and tie the relocatable install to one Python installation: no `gz.sim` Python bindings and no Python systems. The C++ API is unchanged |
+| `ros_gz_sim_quote_gz_path` | `ros_gz_sim`'s launch file built `ruby <path to gz>` as a shell string: quoted, for a prefix in a path with a space |
+| `ros_gz_sim_demos_relative_resource_path` | the colcon hook of `ros_gz_sim_demos` had the build's install prefix in `GZ_SIM_RESOURCE_PATH`: relative to the prefix |
+
+Licences. Every `opt/<name>` carries its texts in `opt/<name>/share/licenses/<name>/` (Qt Quick's and Qt Charts': `opt/qt5/share/licenses/qtquick/` and `.../qtcharts/`), and
+`THIRD_PARTY_LICENSES-gazebo.md` lists library, version and licence; the smoke test checks both. For the LGPL and GPL libraries (GLib with its libintl and gvdb, GTS, FFmpeg, zziplib, FreeImage,
+Qt Quick, Qt Charts, GDAL's and FreeImage's bundled codecs) the directory also has a `SOURCE` file: the tarball's URL, its sha256, the repository (`https://github.com/nicholaslu/ros2-macos-build`), the build script in it (with the patches next
+to it) and the full commit the archive was packaged from (written by `tools/package_addon.py`, with a note if the tree had uncommitted changes) and, where a library is a separate piece (libintl, gvdb), which one. The **LGPL libraries are shipped as shared libraries**
+(replaceable by the user): GLib (LGPL-2.1+; `libintl.8.dylib` is proxy-libintl, LGPL-2+, its COPYING ships; libgio contains gvdb, LGPL-2.1+, COPYING ships), GTS (LGPL-2+), FFmpeg (LGPL-2.1+, built without `--enable-gpl` and `--enable-nonfree`; the smoke test asks `avutil_license()` and
+checks that nothing links x264, x265, libpostproc ...), Qt Quick (LGPL-3.0), zziplib (LGPL-2+ or MPL-1.1). protobuf, libzip, gflags, CLI11, libccd, FCL, PCRE2 BSD;
+jsoncpp, RapidJSON, {fmt}, PROJ, GDAL MIT (GDAL's bundled libtiff, libgeotiff, giflib, libpng, LERC ... have their texts in `opt/gdal/share/licenses/gdal/bundled-*`); ZeroMQ MPL-2.0 (cppzmq MIT).
+Choices between licences, and doubts: **FreeImage** is offered and passed on here under GPL-2.0, GPL-3.0 or the FreeImage Public License (FIPL), at the recipient's choice (all three texts ship);
+its bundled LibRaw is LGPL-2.1 or CDDL-1.0, also at the recipient's choice (linked statically into `libfreeimage.dylib`; if you take the CDDL, its terms for the source apply, see `opt/freeimage/share/licenses/freeimage/`);
+the FIPL is not an OSI licence. **ODE** is LGPL-2.1+ or BSD-3-Clause, at the recipient's choice, and its bundled OPCODE and ODER's Utilities Library (LGPL-3+, BSD or zlib) ship their texts too.
+The `*_vendor` packages' bundled code that sits deeper in their sources (Remotery, VHACD, nedmalloc, the elevator's afsm, DART's externals ...) has its texts in the package's licence directory
+(`addons/gazebo/vendor_bundled.txt`; DART's copy of Dear ImGui carries none, which is said there).
+
+**Qt Charts is the one GPL-only library of this add-on**: GPL-3.0 (or a later version approved by the KDE Free Qt Foundation) or a commercial licence from The Qt Company; there is no LGPL option
+(the other Qt modules here are LGPL-3.0, GPL-2.0 or GPL-3.0 at your choice). Gazebo's GUI loads it only when a plotting panel (`TransportPlotting`, `Plotting`) is opened. Being in the same
+archive does not relicense the other packages: each keeps its own licence. Whoever distributes a program that uses Qt Charts has to meet the GPL for it (that includes a
+program of their own that does `import QtCharts` or links `QtCharts.framework`). Whoever does not want it can delete (the list is also in `opt/qt5/share/licenses/qtcharts/NOTE`) `opt/qt5/lib/QtCharts.framework`, `opt/qt5/qml/QtCharts`, `opt/qt5/lib/cmake/Qt5Charts`,
+`opt/qt5/lib/pkgconfig/Qt5Charts.pc`, `opt/qt5/mkspecs/modules/*charts*.pri` and `opt/qt5/share/licenses/qtcharts`; only the two plotting panels stop working (`ros2-macos-addon check` then lists the
+files as missing). The smoke test checks that nothing but Qt Charts' own files links it. This is a description of the files, not legal advice. The ROS packages carry
+their `package.xml` licence (Apache-2.0, BSD-3-Clause, and the gz-* libraries' Apache-2.0).
+
+Fetched at build time: the add-on's libraries are fetched by sha256 (GLib's two meson subprojects by commit and sha256, `--wrap-mode=nodownload`). The `gz_*_vendor` and `sdformat_vendor` packages
+fetch their library with `git` by *tag*, not by hash (`VCS_VERSION` in the vendor package's CMake, which is upstream's); the commits the tags were at for this build are in the report.
+
+**Nav2 and Gazebo in one prefix.** Neither add-on needs the other, and their file lists have nothing in common (checked on the two archives: no common path, and the
+core's Qt is the only place where an add-on adds files to a prefix the core owns). Both use ZeroMQ and fmt: Gazebo's are `opt/gz_zeromq` and `opt/gz_fmt`, Nav2's `opt/zeromq` and `opt/fmt`; the libraries are loaded through
+`@rpath` of their own add-on's prefix, so both can be in one process (same versions, so two copies do no harm). `ros2-macos-addon remove` of either one, in either order,
+leaves the other complete (`ros2-macos-addon check`). Together they were tested by hand (one local run of both add-ons' smoke tests in one prefix, and the removal tests); the CI job of each add-on tests it alone.
+
+Results (2026-12-21, M-series Mac with 10 cores, the core built from the same branch; other people's work ran on the Mac too): core `.tar.xz` 80.4 MB; add-on `.tar.xz` 56.1 MB, 14732 files,
+27 ROS packages + 19 `*_macos_dep`, 422 MB unpacked; the add-on's libraries 542 s (21 libraries, Qt Quick 243 s and Qt Charts 32 s of it), its colcon overlay 615 s (28 packages including
+`gz_ogre_next_vendor`, `gz_dartsim_vendor` and `gz_sim_vendor`, 6 workers), packaging 152 s. `check_relocatable` on core + add-on: 1362 Mach-O files, 0 problems, 0 run-time files with build paths; the packaging step
+verified that all 60539 core files are unchanged. Smoke test from both archives unpacked into a path with a space, fresh venv: 30 core checks + 16 add-on checks (46), all green; with the Nav2 add-on
+unpacked too (`--addon nav2 --addon gazebo`): 30 core + 39 Nav2 + 17 Gazebo checks (86; the 17th is the check that both add-ons are present), all green. `ros2-macos-addon remove` of either add-on, in either order, leaves a prefix identical
+(file list and contents) to a core with the other add-on alone, and removing both leaves the core's file list; the same holds when the add-ons were unpacked in the other order. The two archives share no file.
+Disk (sizes added up from this run, for a runner with about 14 GB free): the job peaks at about 6 GB when the archive is made, and a smoke test after that would add 1.7 GB; `ci/addon-package.sh` removes the workspace's `build/`, `install/` and `src/`,
+the scratch core and `.deps` once the archive is made when `GITHUB_ACTIONS` or `CI_CLEAN=1` is set, and a local run leaves everything.
+
+The smoke checks (`addons/gazebo/smoke.sh`) run, in the core's sandbox and without `DYLD_*`: `ros2-macos-addon`; the add-on's files, `opt/` libraries, Qt Quick and Qt Charts files under `opt/qt5`;
+the licence texts (and, for the LGPL and GPL libraries, `SOURCE`) and `THIRD_PARTY_LICENSES-gazebo.md`; FFmpeg's `avutil_license()`, that nothing GPL is linked and that nothing but Qt Charts' own files links Qt Charts; that no libffi is shipped; `GDAL_DATA` and `PROJ_DATA` and the data they point to; the message packages in Python;
+`gz sim --version`; a server with **DART** and with **Bullet** (featherstone) in which a sphere dropped from 3 m must be a metre lower within 30 s (the pose topic, read over Gazebo Transport);
+`ros2 launch ros_gz_sim gz_sim.launch.py`, `ros_gz_bridge` carrying `/clock` into ROS 2, and `ros_gz_sim create` spawning a model that then appears in the world; a **camera sensor rendered by ogre2 on Metal**
+in a headless server whose 64x48 image must show the red box (more than 5 % red pixels); the **plotting panels** (`gz gui -s TransportPlotting` and gz-sim's `Plotting` with `QT_QPA_PLATFORM=offscreen`) must load their QML, which imports QtCharts, without an error (against the archive without Qt Charts this check fails with `module "QtCharts" is not installed`). Everything the script starts runs in a process group of its own and is stopped by pid; it never kills by name. Without a Metal device (`MTLCreateSystemDefaultDevice()` returns nothing, as on a virtual machine) this check is reported as `SKIP` with that reason
+and counted, never a pass. With `--gui`, `gz sim -g` starts against a server, loads its plugins (MinimalScene's 3D view among them) and stays up without errors; this 17th check passed on the Mac the add-on was built on (a window opens; not part of the counts above). Every wait has a timeout
+and a failure prints the failing step and the end of the log; a check on empty input fails.
+
+
 ## Patches
 
 | Patch | Why |
@@ -446,6 +576,7 @@ the ros2_control libraries load; `rqt_controller_manager` loads under PySide2; `
 | `diagnostic_aggregator_relocatable_example` | `example.launch.py` had the install prefix of the build written into it; it now asks the ament index |
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
 | `addons/nav2/patches/…` | the Nav2 add-on's, in "The Nav2 add-on" above |
+| `addons/gazebo/patches/…` | the Gazebo add-on's, in "The Gazebo add-on" above |
 
 After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`.
 
