@@ -1,0 +1,6 @@
+# Build tools of the Gazebo add-on, on top of requirements-build.txt: run from the build venv, never from
+# Homebrew (addons/build_deps.sh and addons/build.sh install them there). Ubuntu 24.04 has meson 1.3.2 and
+# ninja 1.11.1; pkgconf stands in for its pkg-config (GTS's configure and gz-cmake's FindPkgConfig use it).
+meson==1.3.2
+ninja==1.11.1.4
+pkgconf==2.3.0.post2

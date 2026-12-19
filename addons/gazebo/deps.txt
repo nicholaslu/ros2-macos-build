@@ -1,0 +1,24 @@
+# Third-party prefixes of the Gazebo add-on (.deps/<name>, shipped as opt/<name>), in build order.
+# gz_zeromq and gz_fmt are Nav2's zeromq and fmt under their own names: see deps/gz_zeromq/build.sh.
+# qtquick is not an opt/ prefix: its files are added to the core's opt/qt5 (deps/qtquick/build.sh).
+protobuf
+gz_zeromq
+jsoncpp
+libzip
+gflags
+rapidjson
+zziplib
+gz_fmt
+pcre2
+glib
+gts
+freeimage
+libccd
+fcl
+ode
+proj
+gdal
+ffmpeg
+cli11
+qtquick
+qtcharts
