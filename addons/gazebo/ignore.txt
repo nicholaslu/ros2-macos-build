@@ -1,0 +1,7 @@
+# Packages of the repositories in addon.repos that are not built.
+# gps_umd: only the messages (gpsd_client needs libgps).
+swri-robotics/gps_umd/* except gps_msgs
+# ros_gz's bridge test package and ros_gz_point_cloud (neither is in Ubuntu's apt repository; ros-jazzy-ros-gz has the
+# six packages ros_gz, ros_gz_bridge, ros_gz_image, ros_gz_interfaces, ros_gz_sim and ros_gz_sim_demos):
+gazebosim/ros_gz/test_ros_gz_bridge
+gazebosim/ros_gz/ros_gz_point_cloud

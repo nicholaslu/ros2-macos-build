@@ -1,0 +1,17 @@
+# Code that the *_vendor packages bundle deeper than tools/vendor_licenses.sh looks (top of the source and one directory
+# down), and link into the libraries they install. Format: tools/vendor_licenses.sh. Read from the sources that were built
+# (gz_sim_vendor 8.15.0, gz_common_vendor 5.9.0, gz_physics_vendor 7.9.0, gz_ogre_next_vendor 2.3.3, gz_rendering_vendor 8.3.0,
+# gz_dartsim_vendor 6.13.2).
+gz_sim_vendor dir src/systems/elevator/vender
+gz_common_vendor dir graphics/src/VHACD
+gz_common_vendor dir profiler/src/Remotery
+gz_physics_vendor dir tpe/lib/src/aabb_tree
+gz_ogre_next_vendor dir OgreMain/src/nedmalloc
+gz_rendering_vendor dir ogre/src/media/fonts/roboto
+# DART's bundled copies (dart/external) have no licence files; the licence is in the source files' headers.
+gz_dartsim_vendor range dart/external/lodepng/lodepng.h 1 21
+gz_dartsim_vendor range dart/external/odelcpsolver/common.h 1 21
+gz_dartsim_vendor range dart/external/convhull_3d/convhull_3d.h 1 22
+gz_dartsim_vendor range dart/external/ikfast/ikfast.h 1 12
+gz_dartsim_vendor range dart/external/imgui/imstb_textedit.h 1409 1449
+gz_dartsim_vendor note dart/external/imgui is Dear ImGui 1.84 (MIT, Copyright (c) 2014-2021 Omar Cornut; upstream LICENSE.txt); DART's copy ships no licence file. Its imstb_*.h are stb libraries (MIT or public domain, the text above).

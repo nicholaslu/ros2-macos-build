@@ -1,0 +1,77 @@
+diff --git a/src/gazebo-release/gz_ogre_next_vendor/CMakeLists.txt b/src/gazebo-release/gz_ogre_next_vendor/CMakeLists.txt
+index a904707..90eb419 100644
+--- a/src/gazebo-release/gz_ogre_next_vendor/CMakeLists.txt
++++ b/src/gazebo-release/gz_ogre_next_vendor/CMakeLists.txt
+@@ -11,6 +11,30 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64.*|AARCH64.*|arm64.*|ARM64.*|arm.*|A
+   set(EXTRA_CMAKE_FLAGS -DOGRE_SIMD_NEON:BOOL=FALSE  -DOGRE_SIMD_SSE2:BOOL=FALSE)
+ endif()
+ 
++if(APPLE)
++  # macOS: Metal (gz-rendering's default there) and GL3Plus on Cocoa; no X11, EGL or Vulkan.
++  # Libraries as dylibs, not frameworks, with plugins found through the rpath.
++  set(PLATFORM_CMAKE_FLAGS
++    -DOGRE_BUILD_RENDERSYSTEM_METAL:BOOL=TRUE
++    -DOGRE_BUILD_RENDERSYSTEM_VULKAN:BOOL=FALSE
++    -DOGRE_BUILD_LIBS_AS_FRAMEWORKS:BOOL=OFF
++    -DOGRE_CONFIG_UNIX_NO_X11:BOOL=TRUE
++    -DOGRE_GLSUPPORT_USE_EGL_HEADLESS:BOOL=FALSE
++    -DOGRE_GLSUPPORT_USE_GLX:BOOL=FALSE
++    -DOGRE_INSTALL_DOCS:BOOL=FALSE
++    -DCMAKE_INSTALL_NAME_DIR:STRING=@rpath)
++  set(PLATFORM_PATCHES patches/0002-Backport-support-for-Xcode-16.3.patch patches/0003-Find-the-macOS-SDK-with-xcrun.patch)
++else()
++  set(PLATFORM_CMAKE_FLAGS
++    -DOGRE_BUILD_RENDERSYSTEM_VULKAN:BOOL=TRUE
++    -DOGRE_CONFIG_UNIX_NO_X11:BOOL=FALSE
++    -DOGRE_GLSUPPORT_USE_EGL_HEADLESS:BOOL=TRUE
++    -DOGRE_GLSUPPORT_USE_GLX:BOOL=TRUE
++    -DOGRE_VULKAN_WINDOW_NULL:BOOL=TRUE
++    -DOGRE_VULKAN_WINDOW_XCB:BOOL=ON)
++  set(PLATFORM_PATCHES patches/0001-Fix-incomplete-vulkan-linkage.patch)
++endif()
++
+ ament_vendor(${PROJECT_NAME}
+   VCS_URL https://github.com/OGRECave/ogre-next.git
+   VCS_VERSION v2.3.3
+@@ -21,20 +45,15 @@ ament_vendor(${PROJECT_NAME}
+     -DOGRE_BUILD_PLUGIN_PFX:BOOL=ON
+     -DOGRE_BUILD_RENDERSYSTEM_GL3PLUS:BOOL=TRUE
+     -DOGRE_BUILD_RENDERSYSTEM_GLES2:BOOL=FALSE
+-    -DOGRE_BUILD_RENDERSYSTEM_VULKAN:BOOL=TRUE
+     -DOGRE_BUILD_SAMPLES2:BOOL=FALSE
+-    -DOGRE_CONFIG_UNIX_NO_X11:BOOL=FALSE
+     -DOGRE_FULL_RPATH:BOOL=FALSE
+-    -DOGRE_GLSUPPORT_USE_EGL_HEADLESS:BOOL=TRUE
+-    -DOGRE_GLSUPPORT_USE_GLX:BOOL=TRUE
+     -DOGRE_INSTALL_SAMPLES:BOOL=FALSE
+     -DOGRE_USE_NEW_PROJECT_NAME:BOOL=ON
+-    -DOGRE_VULKAN_WINDOW_NULL:BOOL=TRUE
+-    -DOGRE_VULKAN_WINDOW_XCB:BOOL=ON
++    ${PLATFORM_CMAKE_FLAGS}
+     ${EXTRA_CMAKE_FLAGS}
+   GLOBAL_HOOK
+   PATCHES
+-    patches/0001-Fix-incomplete-vulkan-linkage.patch
++    ${PLATFORM_PATCHES}
+ )
+ 
+ if(BUILD_TESTING)
+@@ -42,6 +61,10 @@ if(BUILD_TESTING)
+   ament_lint_auto_find_test_dependencies()
+ endif()
+ 
++# Where gz-rendering's ogre2 engine finds Ogre-next's render-system plugins (lib/OGRE-Next on Linux, lib on macOS).
++# is this install's path at build time, which a relocatable install cannot rely on.
++ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/ogre2_resource_path.dsv.in")
++
+ ament_package(
+   CONFIG_EXTRAS_POST "gz_ogre_next_vendor-extras.cmake.in"
+ )
+diff --git a/src/gazebo-release/gz_ogre_next_vendor/env-hooks/ogre2_resource_path.dsv.in b/src/gazebo-release/gz_ogre_next_vendor/env-hooks/ogre2_resource_path.dsv.in
+new file mode 100644
+index 0000000..c5bc67d
+--- /dev/null
++++ b/src/gazebo-release/gz_ogre_next_vendor/env-hooks/ogre2_resource_path.dsv.in
+@@ -0,0 +1,2 @@
++prepend-non-duplicate-if-exists;OGRE2_RESOURCE_PATH;opt/gz_ogre_next_vendor/lib/OGRE-Next
++prepend-non-duplicate-if-exists;OGRE2_RESOURCE_PATH;opt/gz_ogre_next_vendor/lib

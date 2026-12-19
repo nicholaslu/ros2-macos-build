@@ -1,0 +1,13 @@
+diff --git a/src/gazebo-release/gz_dartsim_vendor/CMakeLists.txt b/src/gazebo-release/gz_dartsim_vendor/CMakeLists.txt
+index 77ca936..6b6b6f6 100644
+--- a/src/gazebo-release/gz_dartsim_vendor/CMakeLists.txt
++++ b/src/gazebo-release/gz_dartsim_vendor/CMakeLists.txt
+@@ -43,6 +43,8 @@ ament_vendor(${PROJECT_NAME}
+     -DDART_BUILD_GUI_OSG:BOOL=FALSE
+     -DDART_BUILD_DARTPY:BOOL=FALSE
+     -DDART_BUILD_EXTRAS:BOOL=FALSE
++    # DART's default for a git checkout; newer Clang warns in its bundled imgui (-Wnontrivial-memcall).
++    -DDART_TREAT_WARNINGS_AS_ERRORS:BOOL=FALSE
+   GLOBAL_HOOK
+   PATCHES patches
+ )

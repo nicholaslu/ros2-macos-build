@@ -1,0 +1,25 @@
+diff --git a/src/gazebo-release/gz_rendering_vendor/CMakeLists.txt b/src/gazebo-release/gz_rendering_vendor/CMakeLists.txt
+index ffdfcf2..731b744 100644
+--- a/src/gazebo-release/gz_rendering_vendor/CMakeLists.txt
++++ b/src/gazebo-release/gz_rendering_vendor/CMakeLists.txt
+@@ -53,12 +53,20 @@ endif()
+ 
+ find_package(${LIB_NAME_FULL} ${VERSION_MATCH} ${LIB_VER} COMPONENTS all QUIET)
+ 
++# macOS: only the ogre2 engine (Gazebo's default). The legacy Ogre 1 plugin would be built on whichever
++# OGRE 1.x is found, there RViz's 1.12 (rviz_ogre_vendor), which gz-rendering does not support.
++set(PLATFORM_CMAKE_ARGS)
++if(APPLE)
++  set(PLATFORM_CMAKE_ARGS -DSKIP_ogre:BOOL=TRUE -DSKIP_optix:BOOL=TRUE)
++endif()
++
+ ament_vendor(${LIB_NAME_UNDERSCORE}_vendor
+   SATISFIED ${${LIB_NAME_FULL}_FOUND}
+   VCS_URL https://github.com/gazebosim/${GITHUB_NAME}.git
+   VCS_VERSION ${LIB_VCS_VER}
+   CMAKE_ARGS
+     -DBUILD_DOCS:BOOL=OFF
++    ${PLATFORM_CMAKE_ARGS}
+   GLOBAL_HOOK
+   PATCHES patches
+ )

@@ -1,0 +1,27 @@
+diff --git a/src/gazebosim/ros_gz/ros_gz_sim/launch/gz_sim.launch.py.in b/src/gazebosim/ros_gz/ros_gz_sim/launch/gz_sim.launch.py.in
+index 6a06642..7db9275 100644
+--- a/src/gazebosim/ros_gz/ros_gz_sim/launch/gz_sim.launch.py.in
++++ b/src/gazebosim/ros_gz/ros_gz_sim/launch/gz_sim.launch.py.in
+@@ -16,6 +16,7 @@
+ 
+ import os
+ from os import environ
++import shlex
+ import shutil
+ 
+ from ament_index_python.packages import get_package_share_directory
+@@ -118,12 +119,12 @@ def launch_gz(context, *args, **kwargs):
+         exec_args = gz_args
+ 
+     if len(ign_version) or (ign_version == '' and int(gz_version) < 7):
+-        exec = 'ruby ' + get_executable_path('ign') + ' gazebo'
++        exec = 'ruby ' + shlex.quote(get_executable_path('ign')) + ' gazebo'
+ 
+         if len(ign_version):
+             gz_version = ign_version
+     else:
+-        exec = 'ruby ' + get_executable_path('gz') + ' sim'
++        exec = 'ruby ' + shlex.quote(get_executable_path('gz')) + ' sim'
+ 
+     if debugger != 'false':
+         debug_prefix = 'x-terminal-emulator -e gdb -ex run --args'

@@ -1,0 +1,7 @@
+diff --git a/src/gazebosim/ros_gz/ros_gz_sim_demos/hooks/ros_gz_sim_demos.dsv.in b/src/gazebosim/ros_gz/ros_gz_sim_demos/hooks/ros_gz_sim_demos.dsv.in
+index 68a3bc1..e5c7b59 100644
+--- a/src/gazebosim/ros_gz/ros_gz_sim_demos/hooks/ros_gz_sim_demos.dsv.in
++++ b/src/gazebosim/ros_gz/ros_gz_sim_demos/hooks/ros_gz_sim_demos.dsv.in
+@@ -1 +1 @@
+-prepend-non-duplicate;GZ_SIM_RESOURCE_PATH;@CMAKE_INSTALL_PREFIX@/share
++prepend-non-duplicate;GZ_SIM_RESOURCE_PATH;share

@@ -1,0 +1,26 @@
+diff --git a/src/gazebo-release/gz_sim_vendor/CMakeLists.txt b/src/gazebo-release/gz_sim_vendor/CMakeLists.txt
+index 0e79924..f2c6770 100644
+--- a/src/gazebo-release/gz_sim_vendor/CMakeLists.txt
++++ b/src/gazebo-release/gz_sim_vendor/CMakeLists.txt
+@@ -61,12 +61,21 @@ endif()
+ 
+ find_package(${LIB_NAME_FULL} ${VERSION_MATCH} ${LIB_VER} COMPONENTS all QUIET)
+ 
++# macOS: no pybind11. libgz-sim embeds the Python interpreter (for Python systems) and so links one
++# libpython, which ties a relocatable install to one Python installation. Without it: no gz.sim Python
++# bindings and no Python-written systems; the C++ API is unchanged (HAVE_PYBIND11 is used only in .cc files).
++set(PLATFORM_CMAKE_ARGS)
++if(APPLE)
++  set(PLATFORM_CMAKE_ARGS -DSKIP_PYBIND11:BOOL=TRUE)
++endif()
++
+ ament_vendor(${LIB_NAME_UNDERSCORE}_vendor
+   SATISFIED ${${LIB_NAME_FULL}_FOUND}
+   VCS_URL https://github.com/gazebosim/${GITHUB_NAME}.git
+   VCS_VERSION ${LIB_VCS_VER}
+   CMAKE_ARGS
+     -DBUILD_DOCS:BOOL=OFF
++    ${PLATFORM_CMAKE_ARGS}
+   GLOBAL_HOOK
+ )
+ 
