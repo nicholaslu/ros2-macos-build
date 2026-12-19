@@ -76,7 +76,7 @@ def log(*args):
     print(*args, flush=True)
 
 
-def write_third_party(out, name, rows, vendors, filename="THIRD_PARTY_LICENSES.md", addon=None):
+def write_third_party(out, name, rows, vendors, filename="THIRD_PARTY_LICENSES.md", addon=None, notes=()):
     """THIRD_PARTY_LICENSES.md: what the prefix ships from other projects and where the texts are.
     For an add-on (addon=<name>), THIRD_PARTY_LICENSES-<name>.md lists what that add-on adds."""
     first = (f"This add-on archive adds {addon} to the core, together with the libraries below, which are not part of ROS."
@@ -91,6 +91,9 @@ def write_third_party(out, name, rows, vendors, filename="THIRD_PARTY_LICENSES.m
         "(`share/<package>/package.xml`, element `license`).", "",
         "| Library | Version | Licence | Texts |", "|---|---|---|---|",
     ]
+    if addon:
+        lines[-2:-2] = ["For the LGPL and GPL libraries the licence directory also has a `SOURCE` file: the tarball the library was",
+                        "built from with its sha256, and the repository and commit that hold the build script and patches.", ""]
     for lib, version, licence, where, count in rows:
         lines.append(f"| {lib} | {version} | {licence} | `{where}` ({count} files) |")
     if not addon and any(r[0] in ("qt5", "pyside2") for r in rows):
@@ -100,6 +103,11 @@ def write_third_party(out, name, rows, vendors, filename="THIRD_PARTY_LICENSES.m
               "Replace them by your own builds of the same sources to use a modified version.", ""]
     else:
         lines.append("")
+    if notes:
+        # <licence directory>/NOTE of a library: what a recipient has to know about it, in the library's own words.
+        lines += ["## Notes", ""]
+        for lib, text in notes:
+            lines += [f"**{lib}.** {text}", ""]
     if vendors:
         lines += ["## Libraries built inside the ROS workspace (`*_vendor` packages)", "",
                   "These install the library they vendor into `opt/<package>`. Whatever licence files that",
@@ -140,6 +148,7 @@ class Packager:
         # Build-machine prefixes and where they are in out/, for fix_build_paths.
         self.path_map = [(self.src, self.out)]
         self.deps = []          # third-party prefixes added as opt/<name>
+        self.merged = {}        # add-ons: third-party prefixes whose files go into another prefix: name -> opt/<that>
 
     # -- staging -----------------------------------------------------------
 
@@ -215,6 +224,17 @@ class Packager:
                 lines.append(f"prepend-non-duplicate;PKG_CONFIG_PATH;opt/{name}/{sub}/pkgconfig")
         if on_path:
             lines.append(f"prepend-non-duplicate;PATH;opt/{name}/bin")
+        # Environment a library needs at run time (GDAL_DATA, PROJ_DATA): share/macos_dep.dsv of the prefix, one
+        # `<operation>;<variable>;<path relative to the prefix>` per line (deps/<name>/build.sh writes it). The
+        # colcon hook names it relative to the install prefix, so it holds wherever that is unpacked.
+        dsv = os.path.join(target, "share", "macos_dep.dsv")
+        if os.path.isfile(dsv):
+            with open(dsv) as f:
+                for line in f.read().splitlines():
+                    if line.strip():
+                        op, var, rel = line.split(";", 2)
+                        lines.append(f"{op};{var};opt/{name}/{rel}")
+            os.remove(dsv)
         pkg = f"{name}_macos_dep"
         os.makedirs(os.path.join(self.out, "share", pkg), exist_ok=True)
         with open(os.path.join(self.out, "share", pkg, "package.dsv"), "w") as f:
@@ -294,6 +314,8 @@ class Packager:
         """The directories holding a library's texts: opt/<name>/share/licenses/* or share/licenses/<name>."""
         if python_package:
             return [os.path.join(self.out, "share", "licenses", name)]
+        if name in self.merged:   # files added to another prefix (an add-on's Qt Quick in opt/qt5): only its own texts
+            return [os.path.join(self.out, self.merged[name], "share", "licenses", name)]
         base = os.path.join(self.out, "opt", name, "share", "licenses")
         return [os.path.join(base, d) for d in sorted(os.listdir(base))] if os.path.isdir(base) else []
 
@@ -301,11 +323,18 @@ class Packager:
         """Fail for a shipped library without licence texts or INFO; write THIRD_PARTY_LICENSES.md.
         For an add-on: only the opt/ directories it adds (opt_names), into THIRD_PARTY_LICENSES-<addon>.md."""
         rows = []   # (name, version, licence, directory relative to the prefix, number of files)
+        notes = []  # (name, text of <licence directory>/NOTE)
         libs = [(n, False) for n in sorted(self.deps)] + [(n, True) for n in python_licenses]
         for name, python_package in libs:
             dirs = [d for d in self.license_dirs(name, python_package) if os.path.isdir(d)]
-            texts = [f for d in dirs for f in os.listdir(d) if f != "INFO"]
-            where = f"share/licenses/{name}" if python_package else f"opt/{name}/share/licenses"
+            texts = [f for d in dirs for f in os.listdir(d) if f not in ("INFO", "NOTE")]
+            for d in dirs:
+                if os.path.isfile(os.path.join(d, "NOTE")):
+                    with open(os.path.join(d, "NOTE"), encoding="utf-8") as fh:
+                        notes.append((name, " ".join(fh.read().split())))
+            where = (f"share/licenses/{name}" if python_package
+                     else f"{self.merged[name]}/share/licenses/{name}" if name in self.merged
+                     else f"opt/{name}/share/licenses")
             if not texts:
                 self.errors.append(f"no licence texts ({where}/) for {name}")
                 continue
@@ -331,7 +360,7 @@ class Packager:
             vendors.append((name, found))
         if addon:
             write_third_party(self.out, f"the {addon} add-on", rows, vendors,
-                              filename=f"THIRD_PARTY_LICENSES-{addon}.md", addon=addon)
+                              filename=f"THIRD_PARTY_LICENSES-{addon}.md", addon=addon, notes=notes)
         else:
             write_third_party(self.out, os.path.basename(self.out), rows, vendors)
         none = [n for n, found in vendors if not found]

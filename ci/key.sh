@@ -22,7 +22,7 @@
 #
 # An add-on's prefixes (.deps/<name> of addons/<name>/deps.txt) are built against the unpacked
 # core, so the key holds what they use of it instead of the Python and llvm: the files of
-# addons/common.sh, deps/common.sh, deps/licenses.sh, addons/<name>/deps and deps/boost, deps/eigen (the core's
+# addons/common.sh, addons/build_deps.sh, deps/common.sh, deps/licenses.sh, addons/<name>/deps, deps.txt and requirements-build.txt, and deps/boost, deps/eigen, deps/qt5 (the core's
 # libraries they link and include), plus the toolchain lines above. It does not hold the core's
 # slug: a new core with the same Boost and Eigen reuses the cache.
 #
@@ -45,7 +45,9 @@ if [[ "${1:-}" == --paths ]]; then
 fi
 
 if [[ -n "$addon" ]]; then
-  files_hash="$(find addons/common.sh deps/common.sh deps/licenses.sh "addons/$addon/deps" "addons/$addon/deps.txt" deps/boost deps/eigen \
+  # The pinned build tools of the add-on (meson, pkgconf, ...) run in its deps' builds.
+  tools=(); [[ -f "addons/$addon/requirements-build.txt" ]] && tools=("addons/$addon/requirements-build.txt")
+  files_hash="$(find addons/common.sh addons/build_deps.sh deps/common.sh deps/licenses.sh "addons/$addon/deps" "addons/$addon/deps.txt" ${tools[@]+"${tools[@]}"} deps/boost deps/eigen deps/qt5 \
       -type f ! -name '.DS_Store' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-16)"
   description="$(cat <<EOF
 addon:      $addon ($(ros2_distro))

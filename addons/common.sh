@@ -34,3 +34,39 @@ fix_install_names() {
 }
 
 # install_licenses (deps/common.sh, loaded above) puts a library's licence texts into <prefix>/share/licenses/<name>/.
+
+# strip_sdk_paths <prefix>: the .pc and CMake files of a prefix built with CMake or autotools name the SDK's
+# libraries by absolute path (<Xcode>/.../MacOSX.sdk/usr/lib/libz.tbd) in their private/static link lines; the path of
+# the Xcode this was built with is not one the user has. They become -lz (pkg-config) and z (CMake).
+strip_sdk_paths() {
+  local f
+  while IFS= read -r f; do
+    sed -i '' -E "s#${SDKROOT//./\\.}/usr/lib/lib([A-Za-z0-9_+]+)\\.tbd#-l\\1#g" "$f"
+  done < <(grep -rIl "$SDKROOT" "$1" --include='*.pc')
+  while IFS= read -r f; do
+    sed -i '' -E "s#${SDKROOT//./\\.}/usr/lib/lib([A-Za-z0-9_+]+)\\.tbd#\\1#g" "$f"
+  done < <(grep -rIl "$SDKROOT" "$1" --include='*.cmake')
+}
+
+# Where the build scripts are, for the SOURCE files that ship in the archive. The commit is not known here: .deps comes
+# from a cache whose key does not hold it. tools/package_addon.py writes the commit it packages from over the placeholder
+# in every SOURCE file it ships, and fails if one is left.
+SOURCE_REPOSITORY=https://github.com/nicholaslu/ros2-macos-build
+SOURCE_COMMIT_PLACEHOLDER="@BUILD-COMMIT@"
+# record_source <prefix> <name> <url> <sha256> <build script> [note]: the GPL (and the LGPL's) want the recipient to be
+# told where the corresponding source is: the exact tarball, its checksum and the script that built the binaries.
+# Appended to <prefix>/share/licenses/<name>/SOURCE (a library built from several tarballs calls it once for each).
+record_source() {
+  local d="$1/share/licenses/$2"
+  mkdir -p "$d"
+  {
+    echo "$2: corresponding source"
+    echo "  tarball:       $3"
+    echo "  sha256:        $4"
+    echo "  repository:    $SOURCE_REPOSITORY"
+    echo "  build script:  $5 (in that repository, with the patches next to it)"
+    echo "  commit:        $SOURCE_COMMIT_PLACEHOLDER"
+    [[ -z "${6:-}" ]] || echo "  note:          $6"
+    echo
+  } >> "$d/SOURCE"
+}

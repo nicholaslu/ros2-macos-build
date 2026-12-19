@@ -61,6 +61,7 @@ class AddonPackager(package.Packager):
     def __init__(self, overlay, out, aliases, core_files):
         super().__init__(overlay, out, None)
         self.core_files = set(core_files)
+        self.ws_build = os.path.join(os.path.dirname(os.path.realpath(overlay)), "build")
         self.new_machos = []
         self.collisions = []
         # Places that are the core prefix to the overlay's binaries (the scratch core it was
@@ -70,6 +71,14 @@ class AddonPackager(package.Packager):
 
     def to_out(self, path):
         real = os.path.realpath(path) if os.path.exists(path) else path
+        # A *_vendor package's own build tree (<ws>/build/<pkg>/<pkg>-prefix/src/<pkg>-build/lib/libx.dylib): a plugin
+        # built there against the library it belongs to has that directory first in its rpath, and the library is the
+        # one installed in opt/<pkg>, not a second copy to bundle.
+        m = re.match(re.escape(self.ws_build) + r"/([^/]+)/[^/]+-prefix/src/[^/]+-build/(.*)$", real)
+        if m:
+            mapped = os.path.join(self.out, "opt", m.group(1), m.group(2))
+            if os.path.exists(mapped):
+                return mapped
         for a in self.aliases:
             for candidate in (path, real):
                 if candidate.startswith(a + "/"):
@@ -115,6 +124,42 @@ class AddonPackager(package.Packager):
                 p = os.path.join(d, f)
                 if macho.is_macho(p) and not os.path.islink(p):
                     self.new_machos.append(p)
+
+    def merge_dep(self, name, prefix, target_rel):
+        """Add the files of a third-party prefix to a prefix the core already has (opt/qt5: Qt Quick's modules),
+        not as an opt/<name> of its own. Only new files: a path the core has is a collision. The licence texts
+        and INFO the prefix brings (share/licenses/<name>/) are the add-on's record of what it added there."""
+        prefix = os.path.realpath(prefix)
+        target = os.path.join(self.out, target_rel)
+        if not os.path.isdir(target):
+            self.collisions.append(f"{target_rel} (the core has no such prefix to add {name} to)")
+            return
+        self.deps.append(name)
+        self.merged[name] = target_rel
+        self.path_map.append((prefix, target))
+        log(f"adding {name} from {prefix} to {target_rel}")
+        count = 0
+        for dirpath, dirnames, filenames in os.walk(prefix):
+            rel_dir = os.path.relpath(dirpath, prefix)
+            if rel_dir == ".":
+                filenames = [f for f in filenames if not f.startswith(".")]   # .merge-into-core, .ci-key
+            entries = [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))] + filenames
+            for entry in entries:
+                rel = os.path.normpath(os.path.join(rel_dir, entry))
+                src, dst = os.path.join(prefix, rel), os.path.join(target, rel)
+                if os.path.join(target_rel, rel) in self.core_files or os.path.lexists(dst):
+                    self.collisions.append(os.path.join(target_rel, rel))
+                    continue
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if os.path.islink(src):
+                    os.symlink(os.readlink(src), dst)
+                else:
+                    shutil.copy2(src, dst)
+                    if macho.is_macho(dst):
+                        self.origin[dst] = src
+                        self.new_machos.append(dst)
+                count += 1
+        log(f"{count} files of {name} added to {target_rel}")
 
     def fix_parent_prefix_paths(self):
         """The overlay recorded the prefixes it was built on (its own install directory and the
@@ -181,6 +226,36 @@ class AddonPackager(package.Packager):
         log(f"relocated {len(done)} Mach-O files, changed {len(self.changed)}")
 
 
+SOURCE_PLACEHOLDER = "@BUILD-COMMIT@"   # addons/common.sh: record_source
+
+
+def complete_sources(prefix, files, commit, dirty):
+    """Every SOURCE file the add-on ships (opt/<name>/share/licenses/<name>/SOURCE, also the ones merged into the core's
+    opt/qt5) says which commit of the repository its build scripts are at: the commit this archive is packaged from.
+    Returns the problems; none if every entry of every SOURCE file now names a 40-digit commit."""
+    errors, n = [], 0
+    for f in files:
+        if os.path.basename(f) != "SOURCE" or "/share/licenses/" not in f:
+            continue
+        path = os.path.join(prefix, f)
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        entries = text.count(" corresponding source")
+        if not commit or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            errors.append(f"{f}: no commit to write (--commit <40 hex digits>)")
+            continue
+        value = commit + (" (and uncommitted changes to tracked files: this archive was built from a modified tree)" if dirty else "")
+        text = text.replace(SOURCE_PLACEHOLDER, value)
+        if entries == 0 or SOURCE_PLACEHOLDER in text or len(re.findall(r"^  commit: +[0-9a-f]{40}", text, re.M)) != entries:
+            errors.append(f"{f}: not every entry names a commit")
+            continue
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        n += 1
+    log(f"SOURCE files: {n} completed with commit {commit[:12] if commit else '-'}{' (modified tree)' if dirty else ''}")
+    return errors
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--name", required=True, help="add-on name: nav2")
@@ -193,6 +268,8 @@ def main():
     ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--alias", action="append", default=[], help="a path that is the core prefix to the overlay's binaries")
     ap.add_argument("--build-python")
+    ap.add_argument("--commit", default="", help="the commit of this repository the archive is packaged from (written into the SOURCE files)")
+    ap.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes to tracked files: the SOURCE files say so")
     a = ap.parse_args()
 
     top, archive_files = addon.archive_top_and_list(a.core_archive)
@@ -219,7 +296,12 @@ def main():
     p.stage()
     for spec in a.dep:
         name, _, dep_prefix = spec.partition("=")
-        p.add_dep(name, dep_prefix)
+        marker = os.path.join(dep_prefix, ".merge-into-core")   # files for a prefix of the core (addons/gazebo/deps/qtquick)
+        if os.path.isfile(marker):
+            with open(marker) as f:
+                p.merge_dep(name, dep_prefix, f.read().strip())
+        else:
+            p.add_dep(name, dep_prefix)
     for spec in a.path_dep:
         name, _, dep_prefix = spec.partition("=")
         p.add_dep(name, dep_prefix, on_path=True)
@@ -232,7 +314,9 @@ def main():
     # The core's rule for every third-party prefix the add-on ships (--dep, --path-dep): licence texts
     # and an INFO with version and licence; vendor packages it adds are listed with what they ship.
     # Both go into THIRD_PARTY_LICENSES-<name>.md, next to the core's THIRD_PARTY_LICENSES.md.
-    added_opt = {f.split("/")[1] for f in p.new_files if f.startswith("opt/") and f.count("/") > 1}
+    core_opt = {f.split("/")[1] for f in core_files if f.startswith("opt/") and f.count("/") > 1}
+    added_opt = {f.split("/")[1] for f in p.new_files if f.startswith("opt/") and f.count("/") > 1} - core_opt
+    p.errors += complete_sources(prefix, p.new_files, a.commit, a.dirty)
     p.check_licenses([], addon=a.name, opt_names=added_opt)
     p.relocate()
     p.sign()

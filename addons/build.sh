@@ -18,12 +18,24 @@ AWS="${ADDON_WS:-$ROOT/ws-addon-$addon}"
 
 # The add-on's own third-party prefixes (the core's are found through its setup script).
 dep_prefixes="" dep_includes=""
+# A prefix with a .merge-into-core marker (Qt Quick's modules, say) holds files that belong into a prefix of the
+# core, here opt/qt5, not an opt/<name> of their own: they are added to the unpacked core, only ever as new files,
+# and are not a prefix of their own for the build.
+merge_deps=()
 while read -r d; do
   [ -n "$d" ] && [ "${d#\#}" = "$d" ] || continue
+  [ -d "$ROOT/.deps/$d" ] || { echo "missing .deps/$d: run addons/build_deps.sh $addon" >&2; exit 1; }
+  if [ -f "$ROOT/.deps/$d/.merge-into-core" ]; then merge_deps+=("$d"); continue; fi
   [ -d "$ROOT/.deps/$d/include" ] || { echo "missing .deps/$d: run addons/build_deps.sh $addon" >&2; exit 1; }
   dep_prefixes+="$ROOT/.deps/$d:"
   dep_includes+="$ROOT/.deps/$d/include:"
 done < "$ROOT/addons/$addon/deps.txt"
+for d in ${merge_deps[@]+"${merge_deps[@]}"}; do
+  target="$CORE/$(cat "$ROOT/.deps/$d/.merge-into-core")"
+  [ -d "$target" ] || { echo ".deps/$d is for $target, which the core does not have" >&2; exit 1; }
+  # --ignore-existing: a file of the core is never replaced (tools/package_addon.py fails on one at packaging).
+  rsync -a --ignore-existing --exclude '.*' "$ROOT/.deps/$d/" "$target/"
+done
 
 # shellcheck disable=SC1091
 source "$PYTHON_VENV/bin/activate"
@@ -41,7 +53,7 @@ export ADDON_PYTHON="$PYTHON_VENV/bin/python3"
 ADDON_BUILD_RPATH="$AWS/install/lib"
 for d in "$AWS"/src/*/*/; do ADDON_BUILD_RPATH+=":$AWS/install/opt/$(basename "$d")/lib"; done
 while read -r d; do
-  if [ -n "$d" ] && [ "${d#\#}" = "$d" ]; then ADDON_BUILD_RPATH+=":$ROOT/.deps/$d/lib"; fi
+  if [ -n "$d" ] && [ "${d#\#}" = "$d" ] && [ ! -f "$ROOT/.deps/$d/.merge-into-core" ]; then ADDON_BUILD_RPATH+=":$ROOT/.deps/$d/lib"; fi
 done < "$ROOT/addons/$addon/deps.txt"
 for d in "$CORE"/opt/*/; do ADDON_BUILD_RPATH+=":${d%/}/lib"; done
 export ADDON_BUILD_RPATH
@@ -68,8 +80,10 @@ done
 # pkg-config. A build-time one, pointing at the core.
 if [ -f "$CORE/opt/sqlite3_vendor/include/sqlite3.h" ]; then
   mkdir -p "$AWS/build/pkgconfig"
+  # Through a link: -I and -L flags of a .pc file are split at the space of an unpacked core's path.
+  ln -sfn "$CORE/opt/sqlite3_vendor" "$AWS/build/sqlite3_vendor"
   printf 'prefix=%s\nName: SQLite\nDescription: SQLite (core sqlite3_vendor)\nVersion: %s\nLibs: -L${prefix}/lib -lsqlite3\nCflags: -I${prefix}/include\n' \
-    "$CORE/opt/sqlite3_vendor" "$(sed -n 's/^#define SQLITE_VERSION *"\(.*\)"/\1/p' "$CORE/opt/sqlite3_vendor/include/sqlite3.h")" \
+    "$AWS/build/sqlite3_vendor" "$(sed -n 's/^#define SQLITE_VERSION *"\(.*\)"/\1/p' "$CORE/opt/sqlite3_vendor/include/sqlite3.h")" \
     > "$AWS/build/pkgconfig/sqlite3.pc"
   PKG_CONFIG_LIBDIR+="$AWS/build/pkgconfig:"
 fi
@@ -106,7 +120,8 @@ python3 -m colcon build \
   "$@"
 
 # The add-on's *_vendor packages' bundled libraries: their licence texts (as for the core, package.sh).
-"$ROOT/tools/vendor_licenses.sh" "$AWS"
+bundled=(); [ -f "$ROOT/addons/$addon/vendor_bundled.txt" ] && bundled=("$ROOT/addons/$addon/vendor_bundled.txt")
+"$ROOT/tools/vendor_licenses.sh" "$AWS" ${bundled[@]+"${bundled[@]}"}
 # An add-on's own finishing step for the install tree (addons/<name>/post_build.sh), if any.
 if [ -x "$ROOT/addons/$addon/post_build.sh" ]; then
   "$ROOT/addons/$addon/post_build.sh" "$AWS"
