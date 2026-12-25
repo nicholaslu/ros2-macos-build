@@ -26,9 +26,10 @@ while read -r d; do
   [ -n "$d" ] && [ "${d#\#}" = "$d" ] || continue
   [ -d "$ROOT/.deps/$d" ] || { echo "missing .deps/$d: run addons/build_deps.sh $addon" >&2; exit 1; }
   if [ -f "$ROOT/.deps/$d/.merge-into-core" ]; then merge_deps+=("$d"); continue; fi
-  [ -d "$ROOT/.deps/$d/include" ] || { echo "missing .deps/$d: run addons/build_deps.sh $addon" >&2; exit 1; }
+  # (a prefix without headers, such as a library built for the core's headers, has lib/ only)
+  [ -d "$ROOT/.deps/$d/include" ] || [ -d "$ROOT/.deps/$d/lib" ] || { echo "missing .deps/$d: run addons/build_deps.sh $addon" >&2; exit 1; }
   dep_prefixes+="$ROOT/.deps/$d:"
-  dep_includes+="$ROOT/.deps/$d/include:"
+  [ ! -d "$ROOT/.deps/$d/include" ] || dep_includes+="$ROOT/.deps/$d/include:"
 done < "$ROOT/addons/$addon/deps.txt"
 for d in ${merge_deps[@]+"${merge_deps[@]}"}; do
   target="$CORE/$(cat "$ROOT/.deps/$d/.merge-into-core")"
@@ -36,6 +37,10 @@ for d in ${merge_deps[@]+"${merge_deps[@]}"}; do
   # --ignore-existing: a file of the core is never replaced (tools/package_addon.py fails on one at packaging).
   rsync -a --ignore-existing --exclude '.*' "$ROOT/.deps/$d/" "$target/"
 done
+
+# An add-on's own preparation of .deps for the build (addons/<name>/pre_build.sh <unpacked core>): what its prefixes name next to
+# themselves in the packaged layout, and that .deps does not have.
+if [ -f "$ROOT/addons/$addon/pre_build.sh" ]; then bash "$ROOT/addons/$addon/pre_build.sh" "$CORE"; fi
 
 # shellcheck disable=SC1091
 source "$PYTHON_VENV/bin/activate"
