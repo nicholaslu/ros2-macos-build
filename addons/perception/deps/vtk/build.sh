@@ -107,8 +107,11 @@ install_licenses "$prefix" vtk \
   pugixml-LICENSE.md="$t/pugixml/vtkpugixml/LICENSE.md" theora-COPYING="$t/theora/vtktheora/COPYING" \
   tiff-COPYRIGHT="$t/tiff/vtktiff/COPYRIGHT" utf8-LICENSE="$t/utf8/vtkutf8/LICENSE" \
   verdict-README="$t/verdict/vtkverdict/README"
+# Verdict has no licence file: each of its sources says "Copyright (c) 2006 Sandia Corporation ... See Copyright.txt or
+# http://www.kitware.com/Copyright.htm", that is VTK's own Copyright.txt (BSD-3-Clause), shipped above. One header, as the proof.
+sed -n 1,13p "$t/verdict/vtkverdict/V_HexMetric.cpp" > "$prefix/share/licenses/vtk/verdict-header.txt"
 # Eigen (MPL-2.0) and gl2ps (LGPL-2.0-or-later, or its own licence) ask for where the source is: the tarball is all of it, with the patches next to the script.
 record_source "$prefix" vtk https://www.vtk.org/files/release/9.1/VTK-$VERSION.tar.gz 8fed42f4f8f1eb8083107b68eaa9ad71da07110161a3116ad807f43e5ca5ce96 addons/perception/deps/vtk/build.sh \
   "contains Eigen (MPL-2.0) and gl2ps (LGPL-2.0-or-later or the GL2PS licence) in ThirdParty/; patches in addons/perception/deps/vtk/patches/"
-license_info "$prefix" vtk "9.1.0" "BSD-3-Clause; bundled libraries under their own licences (texts in share/licenses/vtk), among them Eigen MPL-2.0, FreeType FTL or GPL-2.0-only, gl2ps LGPL-2.0-or-later or the GL2PS licence, HDF5 and NetCDF BSD-style, SQLite public domain"
+license_info "$prefix" vtk "9.1.0" "BSD-3-Clause; bundled libraries under their own licences (texts in share/licenses/vtk), among them Eigen MPL-2.0, FreeType FTL or GPL-2.0-only, gl2ps LGPL-2.0-or-later or the GL2PS licence, HDF5 and NetCDF BSD-style, SQLite public domain, Verdict (Sandia; its sources point to VTK's Copyright.txt, see verdict-header.txt)"
 echo "vtk: configure $conf s, configure+build $built s with $JOBS_VTK jobs, peak disk of .deps $peak_mb MB, build tree $build_mb MB (removed), installed $(du -sm "$prefix" | cut -f1) MB"
