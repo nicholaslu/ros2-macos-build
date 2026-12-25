@@ -18,7 +18,8 @@ What it does (README, "Add-ons"):
      in the combined prefix), re-signs, fixes shebangs, makes CMake/pkg-config files
      relative;
   4. checks no core file changed (hashes before and after);
-  5. writes share/ros2_macos_addons/<name>.files (every file the add-on adds, itself
+  5. writes share/ros2_macos/rosdep/addons/<name>.yaml (what rosdep need not install while the add-on is there),
+     share/ros2_macos_addons/<name>.files (every file the add-on adds, itself
      included) and <name>.core (the core it was built for: its slug and file-list hash);
   6. archives exactly those files under the core's top directory name:
      <out>/../<archive name>.tar.xz unpacks next to the core's.
@@ -38,6 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import addon  # noqa: E402
 import macho  # noqa: E402
 import package  # noqa: E402
+import rosdep_yaml  # noqa: E402
 
 # colcon's own files at the root of an install space: the core's setup scripts serve the add-on.
 OVERLAY_SKIP = ("setup.", "local_setup.", "_local_setup_util_", "COLCON_IGNORE", ".colcon_install_layout")
@@ -267,6 +269,7 @@ def main():
     ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--alias", action="append", default=[], help="a path that is the core prefix to the overlay's binaries")
+    ap.add_argument("--requirements", help="the add-on's requirements.txt: its Python packages are rosdep keys the add-on provides")
     ap.add_argument("--build-python")
     ap.add_argument("--commit", default="", help="the commit of this repository the archive is packaged from (written into the SOURCE files)")
     ap.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes to tracked files: the SOURCE files say so")
@@ -339,6 +342,10 @@ def main():
             log("  " + c)
         sys.exit(1)
     log(f"checked: all {len(core_files)} core files are unchanged")
+
+    # What rosdep may skip for a workspace on this prefix: share/ros2_macos/rosdep/addons/<name>.yaml (a file of the add-on, in its manifest).
+    added_now = sorted(set(addon.file_list(prefix)) - set(core_files))
+    rosdep_yaml.write_addon(prefix, a.name, a.requirements, added_now, core_opt)
 
     # Manifest and binding.
     meta_dir = os.path.join(prefix, "share", "ros2_macos_addons")

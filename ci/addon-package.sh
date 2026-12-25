@@ -24,7 +24,7 @@ while read -r dep; do dep_args+=(--dep "$dep=$CI_ROOT/.deps/$dep"); done < <(add
 
 .venv/bin/python3 tools/package_addon.py --name "$addon" --version "$version" \
   --core-archive "$core_archive" --overlay "ws-addon-$addon/install" --out "$work" \
-  --commit "${GITHUB_SHA:-$(git rev-parse HEAD)}" ${dirty:+--dirty} --archive "$CI_ROOT/out/$name.tar.xz" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
+  --commit "${GITHUB_SHA:-$(git rev-parse HEAD)}" ${dirty:+--dirty} --requirements "addons/$addon/requirements.txt" --archive "$CI_ROOT/out/$name.tar.xz" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
   "${dep_args[@]}"
 prefix="$(ls -d "$work"/*/ | head -1)"
 
@@ -36,7 +36,7 @@ endgroup
 sums="$(addon_sums "$addon")"
 (cd out && shasum -a 256 "$name.tar.xz" > "$sums" && cat "$sums")
 
-# On a CI runner (about 14 GB free) what the archive was made of is not needed any more: the smoke test unpacks the
+# What the archive was made of is not needed any more (a runner is a clean machine for one job, and a smaller disk use is cheap): the smoke test unpacks the
 # archives, and the failure upload wants only ws-addon-<name>/log. Locally (no GITHUB_ACTIONS, CI_CLEAN unset) all of it stays.
 if [[ -n "${GITHUB_ACTIONS:-}" || "${CI_CLEAN:-}" == 1 ]]; then
   group "free disk space"

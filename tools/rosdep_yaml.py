@@ -2,7 +2,8 @@
 """The rosdep rules of a prefix: what it provides, so `rosdep install` installs nothing for it.
 
     tools/rosdep_yaml.py write <prefix> <distro> --requirements FILE [--meta NAME ...]
-    tools/rosdep_yaml.py check <prefix>      # every key is a key of rosdistro's base.yaml/python.yaml
+    tools/rosdep_yaml.py check <prefix>      # every key is a key of rosdistro's base.yaml/python.yaml/osx-homebrew.yaml
+    (an add-on's file, share/ros2_macos/rosdep/addons/<name>.yaml, is written by tools/package_addon.py: write_addon below)
 
 write: share/ros2_macos/rosdep/<distro>.yaml, and the sources.list template next to it.
   - every ROS package of the prefix (share/colcon-core/packages), and the metapackages given
@@ -14,6 +15,11 @@ write: share/ros2_macos/rosdep/<distro>.yaml, and the sources.list template next
   - the Python keys of the packages in the archive's requirements file (--requirements), by
     tools/rosdep-python-keys.txt (pip name -> key names of rosdep/python.yaml and base.yaml).
 It differs per archive: the ros-base archive has no OpenCV, Qt or matplotlib, so no such key.
+
+An add-on archive has a yaml of its own, share/ros2_macos/rosdep/addons/<name>.yaml (in its manifest, so `ros2-macos-addon remove`
+deletes it): the ROS packages it adds, the keys of tools/rosdep-keys/addons/<name>/<dep>.txt for each third-party library it ships (only
+what a user's build can use: headers, the library, CMake or pkg-config files), the vendor keys and the Python keys of its requirements.
+ros2-macos-rosdep-init puts one source line for each such file after the prefix's own yaml.
 
 sources.list is the template of the file ros2-macos-rosdep-init writes into
 ~/.ros/rosdep/sources.list.d: this yaml first (rosdep takes the first source that has a key),
@@ -75,6 +81,8 @@ def provided_keys(prefix, requirements_text):
     opt = os.path.join(prefix, "opt")
     # A library shipped as opt/<dep>, or a Python package with licence texts in share/licenses/<dep> (PySide2).
     for keys in sorted(os.listdir(os.path.join(ROOT, "tools", "rosdep-keys"))):
+        if not keys.endswith(".txt"):   # addons/: the add-ons' own, see write_addon
+            continue
         dep = keys[:-len(".txt")]
         if os.path.isdir(os.path.join(opt, dep)) or os.path.isdir(os.path.join(prefix, "share", "licenses", dep)):
             for k in read_lines(os.path.join(ROOT, "tools", "rosdep-keys", keys)):
@@ -119,18 +127,117 @@ def write(prefix, distro, requirements_path, metas):
     return sorted(set(ros) | set(metas)), sorted(system), sorted(pythons)
 
 
+def vendor_keys():
+    table = {}
+    for line in read_lines(os.path.join(ROOT, "tools", "rosdep-vendor-keys.txt")):
+        package, _, keys = line.partition(":")
+        table[package.strip()] = keys.split()
+    return table
+
+
+# Third-party files an add-on merges into a prefix of the core (no opt/<dep> of its own): what must be there for its keys to hold.
+MERGED_CHECKS = {
+    "qtquick": ["opt/qt5/lib/cmake/Qt5Quick/Qt5QuickConfig.cmake", "opt/qt5/qml/QtQuick.2/qmldir", "opt/qt5/qml/QtQuick/Controls.2/qmldir"],
+    "qtcharts": ["opt/qt5/lib/cmake/Qt5Charts/Qt5ChartsConfig.cmake", "opt/qt5/qml/QtCharts/qmldir"],
+}
+
+
+def usable_dep(prefix, dep):
+    """Why a library prefix cannot satisfy a package that depends on it (None when it can): a key is listed only when a user's
+    build finds headers and a shared library (or, header-only, CMake or pkg-config files) in opt/<dep>."""
+    root = os.path.join(prefix, "opt", dep)
+
+    def files(sub, suffix=None):
+        out = []
+        for dirpath, _, names in os.walk(os.path.join(root, sub)):
+            out += [os.path.join(dirpath, n) for n in names if suffix is None or n.endswith(suffix)]
+        return out
+    if not files("include"):
+        return "no headers (include/)"
+    configs = [f for f in files("lib") + files("share") if f.endswith(("onfig.cmake", "-config.cmake", "Targets.cmake", ".pc"))]
+    libs = [f for f in files("lib") if f.endswith(".dylib") or f.endswith(".a")]
+    shared = [f for f in libs if f.endswith(".dylib")]
+    if libs and not shared:
+        return "static libraries only"
+    if not libs and not configs:
+        return "headers only and no CMake or pkg-config file"
+    return None
+
+
+def write_addon(prefix, name, requirements_path, new_files, core_opt):
+    """share/ros2_macos/rosdep/addons/<name>.yaml of an add-on, from the files it adds (new_files, relative to the prefix).
+    Fails when a library with a key file is not usable by a user's build, or a key is unknown to rosdistro's tables
+    (`check` does the second one on the finished prefix too)."""
+    ros = sorted({f.rsplit("/", 1)[1] for f in new_files if f.startswith("share/colcon-core/packages/") and not f.endswith("_macos_dep")})
+    added_opt = {f.split("/")[1] for f in new_files if f.startswith("opt/") and f.count("/") > 1} - set(core_opt)
+    merged = {f.split("/")[4] for f in new_files if f.startswith("opt/") and "/share/licenses/" in f and f.count("/") >= 5} - added_opt
+    keydir = os.path.join(ROOT, "tools", "rosdep-keys", "addons", name)
+    system, errors, skipped = {}, [], []
+    for name_txt in sorted(os.listdir(keydir)) if os.path.isdir(keydir) else []:
+        if not name_txt.endswith(".txt"):
+            continue
+        dep = name_txt[:-len(".txt")]
+        if dep not in added_opt and dep not in merged:
+            skipped.append(dep)   # a key file for a library this build of the add-on does not ship
+            continue
+        if dep in merged:
+            missing = [f for f in MERGED_CHECKS.get(dep, []) if not os.path.exists(os.path.join(prefix, f))]
+            problem = f"missing {', '.join(missing)}" if missing or dep not in MERGED_CHECKS else None
+        else:
+            problem = usable_dep(prefix, dep)
+        if problem:
+            errors.append(f"rosdep keys of {dep} ({name_txt}): {problem}; a package using the key would not build")
+            continue
+        for k in read_lines(os.path.join(keydir, name_txt)):
+            system[k] = dep
+    vendors = vendor_keys()
+    for package in ros:
+        for k in vendors.get(package, []):
+            system[k] = package
+    table = python_table()
+    pythons = {}
+    if requirements_path and os.path.isfile(requirements_path):
+        with open(requirements_path, encoding="utf-8") as f:
+            for req in requirement_names(f.read()):
+                if req not in table:
+                    errors.append(f"tools/rosdep-python-keys.txt has no line for the requirement {req} of the {name} add-on")
+                for k in table.get(req, []):
+                    pythons[k] = req
+    if errors:
+        sys.exit("\n".join(errors))
+    out_dir = os.path.join(prefix, "share", "ros2_macos", "rosdep", "addons")
+    os.makedirs(out_dir, exist_ok=True)
+    lines = [f"# What the {name} add-on provides: nothing to install for any key below (with the core's own yaml, and in addition to it).",
+             "# Generated by tools/rosdep_yaml.py (write_addon); ros2-macos-rosdep-init adds it to the sources, and `ros2-macos-addon remove",
+             f"# {name}` deletes it with the add-on's other files.", ""]
+    for title, keys in (("ROS packages", ros), ("system libraries (opt/)", sorted(system)), ("Python packages (the add-on's requirements)", sorted(pythons))):
+        lines.append(f"# {title}")
+        for k in keys:
+            lines.append(f"{k}:\n  osx: []")
+        lines.append("")
+    path = os.path.join(out_dir, f"{name}.yaml")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print(f"rosdep rules of {name}: {len(ros)} ROS packages, {len(system)} system keys, {len(pythons)} Python keys"
+          + (f" (no key file match in this build for: {', '.join(skipped)})" if skipped else ""))
+    return os.path.relpath(path, prefix)
+
+
 def check(prefix):
     """Fail unless every system and Python key exists in rosdistro's rosdep/base.yaml or python.yaml."""
     import urllib.request
     import yaml
     known = set()
-    for name in ("base", "python"):
+    for name in ("base", "python", "osx-homebrew"):
         with urllib.request.urlopen(f"https://raw.githubusercontent.com/ros/rosdistro/master/rosdep/{name}.yaml") as r:
             known |= set(yaml.safe_load(r.read()))
-    yml = [f for f in os.listdir(os.path.join(prefix, "share", "ros2_macos", "rosdep")) if f.endswith(".yaml")]
+    rules = os.path.join(prefix, "share", "ros2_macos", "rosdep")
+    yml = [f for f in os.listdir(rules) if f.endswith(".yaml")]
+    if os.path.isdir(os.path.join(rules, "addons")):
+        yml += [os.path.join("addons", f) for f in sorted(os.listdir(os.path.join(rules, "addons"))) if f.endswith(".yaml")]
     bad = []
     for f in yml:
-        data = yaml.safe_load(open(os.path.join(prefix, "share", "ros2_macos", "rosdep", f)))
+        data = yaml.safe_load(open(os.path.join(rules, f))) or {}
         ros = set(os.listdir(os.path.join(prefix, "share", "colcon-core", "packages")))
         bad += [k for k in data if k not in known and k not in ros and k not in ("ros_core", "ros_base", "desktop")]
     if bad:

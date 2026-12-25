@@ -1,7 +1,7 @@
 #!/bin/bash
 # Make rosdep know what this prefix provides, without sudo.
 #
-#   ros2-macos-rosdep-init [--no-update]
+#   ros2-macos-rosdep-init [--no-update | --refresh]
 #
 # The prefix ships share/ros2_macos/rosdep/<distro>.yaml: every ROS package in it and every system
 # library and Python package it provides, each mapped to "nothing to install" (osx: []), so that
@@ -12,6 +12,12 @@
 # default rosdistro sources (share/ros2_macos/rosdep/sources.list is the template), and runs
 # `rosdep update`. Sourcing the prefix then sets ROSDEP_SOURCE_PATH to that directory (a user's
 # own value is kept), so /etc/ros/rosdep and `sudo rosdep init` are not needed.
+# Each add-on unpacked into the prefix has a yaml of its own (share/ros2_macos/rosdep/addons/<name>.yaml): the list
+# gets one source line for each, after the prefix's own. **Run this again after unpacking or removing an add-on**
+# (`ros2-macos-addon remove` does it for you when the list exists): rosdep reads the list and a cache made by
+# `rosdep update`, so neither a new add-on's keys nor a removed one's missing keys are noticed before.
+# --refresh: only when the list exists and is this prefix's (otherwise nothing happens): rewrite it and run
+# `rosdep update` (what `ros2-macos-addon remove` calls; a failed update is a message, not an error).
 # Run it again after moving the prefix, or to use another prefix's list. Needs `rosdep`
 # (pip install -r share/ros2_macos/requirements-dev-tools.txt).
 #
@@ -20,21 +26,42 @@ set -eu
 PREFIX="$(cd "$(dirname "$0")/.." && pwd -P)"
 TEMPLATE="$PREFIX/share/ros2_macos/rosdep/sources.list"
 DIR="${ROS2_MACOS_ROSDEP_DIR:-$HOME/.ros/rosdep/sources.list.d}"
-update=1
+update=1 refresh=0
 case "${1:-}" in
   "") ;;
   --no-update) update=0 ;;
-  *) echo "usage: ros2-macos-rosdep-init [--no-update]" >&2; exit 2 ;;
+  --refresh) refresh=1 ;;
+  *) echo "usage: ros2-macos-rosdep-init [--no-update | --refresh]" >&2; exit 2 ;;
 esac
 [ -f "$TEMPLATE" ] || { echo "$TEMPLATE not found: not a ros2-macos prefix" >&2; exit 1; }
 # A file:// URL: the characters of the path that a URL does not allow, escaped.
 url_path="$(printf '%s' "$PREFIX" | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')"
+if [ "$refresh" = 1 ]; then
+  # Another prefix's list (or none) is not ours to rewrite.
+  grep -F -q "file://$url_path/share/ros2_macos/rosdep/" "$DIR/10-ros2-macos.list" 2>/dev/null || exit 0
+fi
 mkdir -p "$DIR"
-sed "s|@PREFIX@|$(printf '%s' "$url_path" | sed 's/[|&\\]/\\&/g')|" "$TEMPLATE" > "$DIR/10-ros2-macos.list.tmp"
+# The add-ons' yaml files: a source line each, right after the prefix's own (rosdep takes the first source that has a key).
+extra=""
+for f in "$PREFIX"/share/ros2_macos/rosdep/addons/*.yaml; do
+  [ -f "$f" ] || continue
+  extra="$extra
+yaml file://@PREFIX@/share/ros2_macos/rosdep/addons/$(basename "$f")"
+done
+EXTRA="${extra#?}" awk '{ print } !done && /^yaml file:\/\/@PREFIX@\// { if (ENVIRON["EXTRA"] != "") print ENVIRON["EXTRA"]; done = 1 }' "$TEMPLATE" |
+  sed "s|@PREFIX@|$(printf '%s' "$url_path" | sed 's/[|&\\]/\\&/g')|" > "$DIR/10-ros2-macos.list.tmp"
 mv "$DIR/10-ros2-macos.list.tmp" "$DIR/10-ros2-macos.list"
 echo "wrote $DIR/10-ros2-macos.list"
 if [ -z "${ROSDEP_SOURCE_PATH:-}" ]; then
   echo "source the prefix's setup script again (or: export ROSDEP_SOURCE_PATH=\"$DIR\") so rosdep uses it"
+fi
+if [ "$refresh" = 1 ]; then
+  if command -v rosdep >/dev/null 2>&1 && ROSDEP_SOURCE_PATH="$DIR" rosdep update >/dev/null 2>&1; then
+    echo "rosdep update: done (the add-ons' keys are as they are now)"
+  else
+    echo "run: ros2-macos-rosdep-init   (rosdep's cache still has the keys of the add-ons that were here)" >&2
+  fi
+  exit 0
 fi
 if [ "$update" = 1 ]; then
   command -v rosdep >/dev/null 2>&1 || { echo "rosdep not found: pip install -r $PREFIX/share/ros2_macos/requirements-dev-tools.txt" >&2; exit 1; }

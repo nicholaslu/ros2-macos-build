@@ -76,6 +76,8 @@ case "${1:-}" in
     done
     rm -f "$manifest"
     echo "removed add-on $name: $count files"
+    # rosdep's source list names each add-on's yaml, and its cache has the add-on's keys: refresh both when the user has set rosdep up.
+    [ -x "$PREFIX/bin/ros2-macos-rosdep-init" ] && "$PREFIX/bin/ros2-macos-rosdep-init" --refresh
     ;;
   *)
     echo "usage: ros2-macos-addon list | check | remove <name>" >&2

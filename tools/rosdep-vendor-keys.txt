@@ -18,3 +18,11 @@ gtest_vendor: gtest
 gmock_vendor: google-mock
 rviz_assimp_vendor: assimp
 google_benchmark_vendor: benchmark
+# The Gazebo add-on's vendor packages (only the keys rosdistro's base.yaml has: gz-sim8, gz-transport13, sdformat14 and others
+# of Harmonic are not rosdep keys at all).
+gz_cmake_vendor: gz-cmake3
+gz_common_vendor: gz-common5
+gz_math_vendor: gz-math7 gz-math7-eigen3
+gz_plugin_vendor: gz-plugin2
+gz_tools_vendor: gz-tools2
+gz_utils_vendor: gz-utils2

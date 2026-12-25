@@ -1,0 +1,4 @@
+# rosdep keys that the Nav2 add-on's opt/xtensor satisfies: nothing to install for them on a machine with the add-on.
+# Listed only because the add-on ships what a package using the key needs: headers, the library and CMake or pkg-config files
+# (tools/rosdep_yaml.py checks it at packaging). Header-only, with its CMake files.
+xtensor

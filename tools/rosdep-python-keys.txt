@@ -21,3 +21,6 @@ python-dateutil: python3-dateutil
 pyyaml: python3-yaml
 semver: python3-semver
 typing-extensions: python3-typing-extensions
+transforms3d: python3-transforms3d
+filelock: python3-filelock
+graphviz: python3-graphviz
