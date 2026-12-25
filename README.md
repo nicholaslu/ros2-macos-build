@@ -607,8 +607,8 @@ With the prefix sourced, `PCLConfig.cmake` finds the Boost, Eigen, FLANN, Qhull,
 warnings (CMP0167, CMP0144) from `PCLConfig.cmake` and its `FindFLANN.cmake`; they are PCL 1.14's own and harmless.
 
 **OpenMP, and PyTorch in the same process.** PCL's parallel code (`NormalEstimationOMP`, ...) runs on the add-on's OpenMP runtime,
-`opt/pcl_openmp/lib/libomp.dylib`, and is 4.4 times faster on 10 cores. Two OpenMP runtimes cannot live in one process, and pip's `torch` (and
-scikit-learn and others) brings a `libomp.dylib` of its own. Measured with torch 2.16.0 on Python 3.12.16: each alone works; when both run a
+`opt/pcl_openmp/lib/libomp.dylib`, and is 4.4 times faster on 10 cores. Two OpenMP runtimes cannot live in one process, and pip's `torch` brings a `libomp.dylib` of its own (other pip packages
+may too; not tested). Measured with torch 2.16.0 on Python 3.12.16: each alone works; when both run a
 parallel region the process aborts with `OMP: Error #15: Initializing libomp.dylib, but found libomp.dylib already initialized` (exit status 134),
 in either order; and if a PCL library has only been *loaded* and torch's first parallel operation comes after it, torch crashes with a segmentation fault.
 **What to do:** keep them in separate processes (ROS nodes are separate processes: a torch node and a PCL node never meet); or, in one process, make
