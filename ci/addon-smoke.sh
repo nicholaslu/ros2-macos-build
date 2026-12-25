@@ -23,6 +23,12 @@ trap 'rm -rf "$base"' EXIT
 /usr/bin/tar -xf "$core_archive" -C "$work"
 prefix="$(ls -d "$work"/*/ | head -1)"
 /usr/bin/tar -xf "out/$(addon_archive "$addon").tar.xz" -C "$work"
+# Only for testing this branch against a core archive built before it: the helpers rosdep needs (ros2-macos-rosdep-init, ros2-macos-addon)
+# are core files, taken from the source tree instead of the archive. CI never sets it: its core archive is built from this commit.
+if [[ -n "${ADDON_SMOKE_CORE_HELPERS_FROM_SOURCE:-}" ]]; then
+  echo "NOTE: bin/ros2-macos-rosdep-init and bin/ros2-macos-addon of the unpacked core replaced by the source tree's (ADDON_SMOKE_CORE_HELPERS_FROM_SOURCE)"
+  cp packages/ros2_macos_runtime/bin/ros2-macos-rosdep-init packages/ros2_macos_runtime/bin/ros2-macos-addon "${prefix}bin/"
+fi
 [[ "$(ls "$work" | wc -l)" -eq 1 ]] || { echo "the add-on archive has another top directory than the core's" >&2; exit 1; }
 
 minor="$(python_minor)"
@@ -31,3 +37,8 @@ minor="$(python_minor)"
 "$base/venv/bin/python" -m pip install -q -r requirements-build.txt -r "addons/$addon/requirements.txt"
 
 tools/smoke_test.sh "${prefix%/}" "$base/venv" "${args[@]}"
+
+# rosdep knows what the add-on provides (tools/rosdep_test.sh --addon): a venv with the dev tools too. It removes the add-on at its end,
+# so it comes last (the prefix is deleted afterwards).
+"$base/venv/bin/python" -m pip install -q -r requirements-dev-tools.txt
+tools/rosdep_test.sh "${prefix%/}" "$base/venv" desktop --addon "$addon"
