@@ -17,8 +17,8 @@ and CI workflow. Pick the branch for the distro you want.
 Each branch's pin is the `# ros2-release:` line at the top of its `ros2_macos.repos`
 and matches an official [ros2/ros2 release](https://github.com/ros2/ros2/releases)
 tag. That line is the single source of truth: CI refuses to publish a release whose
-tag disagrees with it. Lyrical builds with Qt 6 and PySide6, as Ubuntu 26.04 does; it does not
-have the desktop additions of the other branches yet. The bot skips distros without a branch.
+tag disagrees with it. Lyrical builds with Qt 6 and PySide6, as Ubuntu 26.04 does, and has the same desktop
+additions as the other two. The bot skips distros without a branch.
 
 ### New upstream releases
 
@@ -38,34 +38,43 @@ The repository needs Settings > Actions > General > Workflow permissions >
 
 ## Install
 
-Most people want a [release](../../releases) rather than a build. One command, no sudo and no
-Homebrew (it needs a CPython of the distro's version: 3.10 for Humble, 3.12 for Jazzy, 3.14 for
-Lyrical, from python.org, Homebrew or uv):
+Most people will want a [release](../../releases) rather than a build, **but no release has been
+published yet**: until the first one is, the command below finds nothing to download (build as
+described under "Building", or try the installer on archives you have with `--from-dir`). One
+command, no sudo and no Homebrew (it needs a CPython of the distro's version: 3.10 for Humble,
+3.12 for Jazzy, 3.14 for Lyrical, from python.org, Homebrew or uv):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nicholaslu/ros2-macos-build/main/install.sh | bash -s -- --distro jazzy
 ```
 
-It downloads the newest release of the distro, checks it against `SHA256SUMS.txt`, unpacks it
+It downloads the newest release of the distro, checks it against its checksum files, unpacks it
 into `~/ros2/<distro>`, makes a venv there with the release's Python requirements and writes
 `~/ros2/<distro>/activate`; then `source ~/ros2/jazzy/activate` in any bash or zsh. Options:
 
 | Option | |
 |---|---|
-| `--variant ros-base` / `desktop` | like Ubuntu's `ros-<distro>-ros-base` / `-desktop` (default `desktop`; `desktop-full` later, see the roadmap) |
-| `--addon nav2` | an add-on of the same release, installed into the prefix (repeatable) |
+| `--variant ros-base` / `desktop` / `desktop-full` | like Ubuntu's `ros-<distro>-ros-base` / `-desktop` / `-desktop-full` (default `desktop`). `desktop-full` is the desktop archive plus the `perception` and `gazebo` add-ons of the same release; a release without one of them stops it before the large download. Only Jazzy has these add-ons so far |
+| `--addon nav2` | an add-on of the same release, installed into the prefix (repeatable, not with `ros-base`; `nav2` can be added to `desktop-full`). Add-ons are built on `jazzy` only so far |
 | `--dev-tools` | colcon, colcon-mixin, vcstool and rosdep: Ubuntu's `ros-dev-tools` |
 | `--release 20260618`, `--prefix <dir>`, `--python <python3.X>` | a given release, place, interpreter |
 | `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
 
 By hand: each release is tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
-`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` plus `SHA256SUMS.txt`. Unpack it with `tar`
+`ros2-<distro>-<YYYYMMDD>[-<build>]-macos-arm64.tar.xz` plus `SHA256SUMS.txt` (the ros-base archive,
+`ros2-<distro>-ros-base-<release>-macos-arm64.tar.xz`, has `SHA256SUMS-ros-base-<release>.txt`; an add-on
+`ros2-<distro>-<name>-<release>-macos-arm64.tar.xz` has `SHA256SUMS-<name>-<release>.txt`). Unpack it with `tar`
 in a terminal, not by double-clicking it in the Finder: a browser marks what it downloads with
 macOS's quarantine flag, the Finder's Archive Utility copies the flag to every file it unpacks,
 and Gatekeeper then stops each program of the prefix (they are ad hoc signed, not notarized)
 with an "Apple could not verify" dialog, the program waiting until it is dismissed. `tar` does
 not copy the flag, and `install.sh` downloads with curl, which sets none. Unpacked it in the
 Finder already? `xattr -dr com.apple.quarantine <prefix>` clears the flag.
+
+**Licence note for `gazebo`:** the Gazebo add-on (and so `desktop-full`) contains Qt Charts, which is
+GPL-3.0-only, with no LGPL option; the rest of the add-on is under its own licences. Gazebo's GUI loads
+it only for its plotting panels. The installer prints where its `NOTE` file is:
+`<prefix>/opt/qt5/share/licenses/qtcharts/NOTE`.
 
 ```
 shasum -a 256 -c SHA256SUMS.txt
@@ -105,20 +114,20 @@ conda-forge's libraries.
 
 The targets are Ubuntu's three tiers: `ros-base` and `desktop` as archives of their own, and
 `desktop-full` as desktop plus the perception and simulation add-ons, all installable with
-`install.sh`. Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are planned as
+`install.sh`. Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are
 **add-ons**: separate archives in the same release, built against that exact core and
 unpacked into it (the way apt installs into `/opt/ros/<distro>`), so a user downloads
-only what they need and each add-on builds in its own CI job.
+only what they need and each add-on builds in its own CI job. No release has been published yet.
 
 | Item | Status |
 |---|---|
-| Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on jazzy and humble |
-| `install.sh` (desktop, add-ons, upgrade, uninstall) | done |
-| **ros-base** archive, rosdep rules for what a prefix ships (no sudo), `requirements-dev-tools.txt` | in progress |
-| Lyrical: the desktop additions of jazzy and humble | after ros-base |
-| **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, ros2_control, the TurtleBot 3/4 loopback simulations; no Gazebo) | built and tested on `jazzy`; first release with the next Jazzy tag. Humble and Lyrical later |
-| **Gazebo** Harmonic add-on (simulation, for desktop-full) | feasibility probe done on jazzy (headless DART and Bullet, ros_gz bridge and spawning, Metal rendering, the GUI); next: a clean scripted build |
-| **perception** add-on (PCL, for desktop-full) | after Gazebo |
+| Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on all three distros (Lyrical too) |
+| **ros-base** archive, rosdep rules for what a prefix ships (no sudo), `requirements-dev-tools.txt` | done on all three distros |
+| `install.sh` (ros-base, desktop, desktop-full, add-ons, `--dev-tools`, upgrade, uninstall) | done; it needs a published release, or archives of one given with `--from-dir` |
+| **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, ros2_control, the TurtleBot 3/4 loopback simulations; no Gazebo) | built and tested on `jazzy` only. Humble and Lyrical later |
+| **Gazebo** Harmonic add-on (simulation, for desktop-full) | built and tested on `jazzy` only. Contains Qt Charts (GPL-3.0-only), see the licence note above |
+| **perception** add-on (PCL, for desktop-full) | built and tested on `jazzy` only |
+| `desktop-full` (desktop + `perception` + `gazebo`) | works for Jazzy through `install.sh --variant desktop-full`. Humble and Lyrical have no add-ons yet |
 | **MoveIt 2** add-on | next; uses the core's Boost, and OMPL as the Nav2 add-on builds it |
 | **rmw_zenoh** add-on (Humble, Jazzy, Lyrical) | planned. Not in the core: Ubuntu's desktop does not include it either (`ros-<distro>-rmw-zenoh-cpp` is a separate package). Its build needs Rust, which stays in that add-on's CI job; select it with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` |
 
