@@ -7,7 +7,7 @@
 # library. Off, as in no driver at all: OpenNI, OpenNI2 and libusb (drivers of Kinect-type cameras), the Ensenso, DAVID, DS
 # and RealSense SDKs, CUDA. What that removes: the grabber classes that need them (OpenNIGrabber, OpenNI2Grabber,
 # DinastGrabber, EnsensoGrabber, DavidSDKGrabber, DepthSenseGrabber, RealSenseGrabber, RealSense2Grabber) and the programs that
-# use them; every other grabber (PCDGrabber, ImageGrabber, HDL and Velodyne with libpcap, FZ, TIM, ...) stays.
+# use them; every other grabber (PCDGrabber, ImageGrabber, HDL and Velodyne with libpcap, TIM, RobotEye) stays.
 #
 # Programs (what Ubuntu has as `pcl-tools`, which no ROS package depends on): the build makes them all, the prefix keeps
 # pcl_viewer and the file converters (PROGRAMS below); the rest is left out to keep the add-on small.
