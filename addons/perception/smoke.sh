@@ -48,8 +48,10 @@ check "Homebrew is not seen by PCL: PCLConfig.cmake finds Boost, Eigen, FLANN an
   cat vars.txt
   [ \$(grep -c -v '=\$' vars.txt) -eq 8 ] || { echo 'a variable is empty or missing'; exit 1; }
   ! grep -q -e homebrew -e /usr/local vars.txt || { echo 'something comes from Homebrew'; exit 1; }
-  # every one of them is in the prefix (the core's opt/boost and opt/eigen, or the add-on's)
-  ! grep -v -F '$PREFIX' vars.txt | grep . || { echo 'a variable points outside the prefix'; exit 1; }
+  # every path of them is in the prefix (the core's opt/boost and opt/eigen, or the add-on's), or the SDK's own headers (zlib's, for
+  # PNG). \$PREFIX is a real path (/private/var/...); CMake may print the same directory as /var/..., so compare without /private.
+  sed 's/^VAR [^=]*=//' vars.txt | tr ';' '\n' | sed 's|^/private/|/|' > paths.txt
+  ! grep -v -F '${PREFIX#/private}/' paths.txt | grep -v '/MacOSX[0-9.]*\.sdk/usr/include\$' | grep . || { echo 'a path is outside the prefix'; exit 1; }
   echo ok"
 
 # --- licences ----------------------------------------------------------------------------
