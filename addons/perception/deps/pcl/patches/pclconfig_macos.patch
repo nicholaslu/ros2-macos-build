@@ -1,0 +1,47 @@
+--- a/PCLConfig.cmake.in
++++ b/PCLConfig.cmake.in
+@@ -308,6 +308,19 @@
+   elseif("${_lib}" STREQUAL "png")
+     find_package(PNG)
+   elseif("${_lib}" STREQUAL "OpenMP")
++    if(APPLE AND NOT DEFINED OpenMP_CXX_FLAGS AND NOT DEFINED OpenMP_omp_LIBRARY)
++      # Apple Clang compiles `#pragma omp` with -Xpreprocessor -fopenmp but has neither omp.h nor a runtime, and FindOpenMP
++      # does not look for them. The ros2-macos perception add-on ships LLVM's runtime as opt/pcl_openmp, next to opt/pcl.
++      get_filename_component(_pcl_openmp_root "${PCL_ROOT}/../pcl_openmp" ABSOLUTE)
++      if(EXISTS "${_pcl_openmp_root}/lib/libomp.dylib" AND EXISTS "${_pcl_openmp_root}/include/omp.h")
++        # The include directory is a variable of its own: a -I flag would be split at a space in the prefix's path.
++        set(OpenMP_CXX_FLAGS "-Xpreprocessor -fopenmp" CACHE STRING "OpenMP flags for Apple Clang")
++        set(OpenMP_CXX_INCLUDE_DIR "${_pcl_openmp_root}/include" CACHE PATH "omp.h")
++        set(OpenMP_CXX_LIB_NAMES "omp" CACHE STRING "OpenMP library names")
++        set(OpenMP_omp_LIBRARY "${_pcl_openmp_root}/lib/libomp.dylib" CACHE FILEPATH "LLVM OpenMP runtime")
++      endif()
++      unset(_pcl_openmp_root)
++    endif()
+     find_package(OpenMP COMPONENTS CXX)
+     # the previous find_package call sets OpenMP_CXX_LIBRARIES, but not OPENMP_LIBRARIES, which is used further down
+     # we can link to the CMake target OpenMP::OpenMP_CXX by setting the following:
+@@ -676,6 +689,12 @@
+ endif()
+ 
+ pcl_remove_duplicate_libraries(PCL_COMPONENTS PCL_LIBRARIES)
++
++# pcl_ros, built against every component, names every pcl_<module> as a bare library in its link interface (-lpcl_surface): where
++# the libraries are is on the link path of whoever found PCL with a few components only (their imported targets do not exist here).
++if(NOT "${PCL_LIBRARY_DIRS}" STREQUAL "")
++  link_directories(${PCL_LIBRARY_DIRS})
++endif()
+ 
+ # Add 3rd party libraries, as user code might include our .HPP implementations
+ list(APPEND PCL_LIBRARIES ${PCL_BOOST_LIBRARIES} ${PCL_OPENNI_LIBRARIES} ${PCL_OPENNI2_LIBRARIES} ${PCL_ENSENSO_LIBRARIES} ${PCL_davidSDK_LIBRARIES} ${PCL_DSSDK_LIBRARIES} ${PCL_RSSDK_LIBRARIES} ${PCL_RSSDK2_LIBRARIES} ${PCL_VTK_LIBRARIES})
+@@ -683,6 +702,11 @@
+   list(APPEND PCL_LIBRARIES FLANN::FLANN)
+ endif()
+ 
++# pcl_ros and other packages built against every component list QHULL::QHULL in their link interface: whoever asked for a few
++# components (without surface) needs the target as well.
++if(NOT TARGET QHULL::QHULL)
++  find_qhull()
++endif()
+ if(TARGET QHULL::QHULL)
+     list(APPEND PCL_LIBRARIES QHULL::QHULL)
+ endif()
