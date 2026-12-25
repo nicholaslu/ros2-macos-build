@@ -205,7 +205,7 @@ red = sum(1 for p in px if p[0] > 60 and p[1] < 20 and p[2] < 20)
 print(f"{w}x{h} image, {red}/{len(px)} red pixels (the box)")
 sys.exit(0 if red > len(px) * 0.05 else 1)
 PY
-# Metal: does this machine have a device? A virtual machine (GitHub's runners) may have none; Ogre then has nothing to render with.
+# Metal: does this machine have a device? A machine without one (or a virtual machine that hides it) leaves Ogre nothing to render with; GitHub's macos-26 runner has one (run 51653597223).
 cat > "$G/metal_device.py" <<'PY'
 import ctypes, sys
 try:

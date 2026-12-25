@@ -162,11 +162,34 @@ ros2-macos-rosdep-init        # ~/.ros/rosdep/sources.list.d/10-ros2-macos.list,
 rosdep install --from-paths src --ignore-src -y
 ```
 
-The list has the prefix's yaml first and the default rosdistro sources after it. Sourcing the prefix sets
+The list has the prefix's yaml first, then one yaml for each add-on unpacked into the prefix, then the default rosdistro sources. Sourcing the prefix sets
 `ROSDEP_SOURCE_PATH` to that directory (when it has the file, and a value of yours is kept), so `sudo rosdep init` and
 `/etc/ros/rosdep` are not needed. Run the helper again after moving the prefix. `tools/rosdep_test.sh` tests this
 on a sample workspace (CI runs it on both archives): `--simulate` lists only the pip key and the Homebrew key that
 the prefix does not provide.
+
+**Add-ons.** Each add-on archive has a yaml of its own, `share/ros2_macos/rosdep/addons/<name>.yaml` (it is in the add-on's
+manifest: no two archives share a file, and `ros2-macos-addon remove` deletes it). `tools/package_addon.py` writes it from what the
+archive really adds: its ROS packages; the keys of `tools/rosdep-keys/addons/<name>/<dep>.txt` for each third-party library it ships
+(`libpcl-all-dev`, `libvtk9-dev`, `libflann-dev`, `libceres-dev`, `libzmq3-dev`, `libfreeimage-dev`, `libqt5-quick`, `qml-module-*`, ...); the vendor keys
+(`gz-common5`, `gz-math7`, ... of `tools/rosdep-vendor-keys.txt`, only those rosdistro has) and the `python3-*` keys of the add-on's requirements
+(`python3-transforms3d`, ...). **A key is listed only if a user's build can use what the add-on ships**: the packager fails unless
+`opt/<dep>` has headers, a shared library (or, header-only, CMake or pkg-config files), so a static-only, header-less or build-only
+dependency is not a key. Without the yaml `libpcl-all-dev`, `libflann-dev`, `libqhull`, `libomp-dev` and `suitesparse` would
+install Homebrew's `pcl`, `flann`, ... next to the prefix's (with Homebrew's VTK, Qt and Boost), and `libvtk9-dev`, `libceres-dev`, `libzmq3-dev`
+and `libfreeimage-dev` have no macOS rule at all, so `rosdep install` stops. Not listed on purpose, because no add-on ships them in a usable form:
+`suitesparse` (Ceres is built without it), `libomp-dev` (the add-on's `libomp.dylib` is for PCL: a package that asks for `libomp-dev` gets Homebrew's `libomp`,
+which is a second OpenMP runtime, see "The perception add-on"), `libboost-iostreams-dev` and the rest of what only an add-on's own build needed.
+They resolve to Homebrew as before.
+
+**After unpacking or removing an add-on, run `ros2-macos-rosdep-init` again**: the list names the add-on yaml files that were there, and rosdep
+answers from the cache `rosdep update` made. If a yaml is gone and the list was not rewritten, `rosdep update` says `unable to process source`
+and exits with 1 (the other sources are updated); if an add-on is new, its keys are not in the list yet. `ros2-macos-addon remove <name>` does
+this itself when the list is this prefix's (`ros2-macos-rosdep-init --refresh`: rewrite the list, `rosdep update`; a failed update is a message).
+`tools/rosdep_test.sh <prefix> <venv> desktop --addon <name>` (CI runs it for each add-on, `ci/addon-smoke.sh`) checks all this: every key of the
+yaml resolves to nothing to install (`rosdep resolve`, not only `--simulate`, which skips some keys), the same keys do **not** resolve to nothing
+with the default sources alone (so the check can fail), `suitesparse` and `libomp-dev` still go to Homebrew, a missing yaml, a rewritten list
+and `ros2-macos-addon remove`.
 
 `rosdep` 0.27 on Python 3 skips a `<depend>` on a key that resolves to Homebrew packages (it resolves it once per
 dependency type and the lazy result is used up by the first); declare such keys with `<exec_depend>`/`<build_depend>`
@@ -175,7 +198,7 @@ until that is fixed upstream.
 ## CI and releases
 
 `.github/workflows/build.yml` builds this branch on GitHub's Apple-silicon runner
-(`macos-26`: 3 vCPU, 7 GB RAM, 14 GB disk, 6 h per job) for every push, every pull
+(`macos-26`: 3 vCPU, 7 GB RAM, 6 h per job; GitHub documents 14 GB of disk, the Gazebo job's run 51653597223 of 2026-12-24 had about 90 GB free) for every push, every pull
 request into the branch and every `release-*` tag. All the logic is in `ci/*.sh`, which
 run the same way on any Mac with Homebrew and Xcode; `ci/build.sh` runs them all:
 
@@ -286,6 +309,9 @@ ros2-macos-addon list      # nav2   Nav2 1.3.14 ...   ok
 ros2-macos-addon check     # exit status 1 unless every add-on matches this core and is complete
 ros2-macos-addon remove nav2   # deletes exactly the files of share/ros2_macos_addons/nav2.files
 ```
+
+rosdep: each add-on brings the keys it provides (`share/ros2_macos/rosdep/addons/<name>.yaml`); after unpacking, run
+`ros2-macos-rosdep-init` again (`remove` does it itself), see "rosdep" above.
 
 Also install the add-on's Python packages into the venv (`pip install -r addons/nav2/requirements.txt`, from this
 branch).
@@ -545,7 +571,7 @@ Results (2026-12-21, M-series Mac with 10 cores, the core built from the same br
 verified that all 60539 core files are unchanged. Smoke test from both archives unpacked into a path with a space, fresh venv: 30 core checks + 16 add-on checks (46), all green; with the Nav2 add-on
 unpacked too (`--addon nav2 --addon gazebo`): 30 core + 39 Nav2 + 17 Gazebo checks (86; the 17th is the check that both add-ons are present), all green. `ros2-macos-addon remove` of either add-on, in either order, leaves a prefix identical
 (file list and contents) to a core with the other add-on alone, and removing both leaves the core's file list; the same holds when the add-ons were unpacked in the other order. The two archives share no file.
-Disk (sizes added up from this run, for a runner with about 14 GB free): the job peaks at about 6 GB when the archive is made, and a smoke test after that would add 1.7 GB; `ci/addon-package.sh` removes the workspace's `build/`, `install/` and `src/`,
+Disk (sizes added up from this run, for a runner with only the 14 GB GitHub documents; about 90 GB were free in run 51653597223): the job peaks at about 6 GB when the archive is made, and a smoke test after that would add 1.7 GB; `ci/addon-package.sh` removes the workspace's `build/`, `install/` and `src/`,
 the scratch core and `.deps` once the archive is made when `GITHUB_ACTIONS` or `CI_CLEAN=1` is set, and a local run leaves everything.
 
 The smoke checks (`addons/gazebo/smoke.sh`) run, in the core's sandbox and without `DYLD_*`: `ros2-macos-addon`; the add-on's files, `opt/` libraries, Qt Quick and Qt Charts files under `opt/qt5`;
@@ -557,6 +583,40 @@ and counted, never a pass. With `--gui`, `gz sim -g` starts against a server, lo
 and a failure prints the failing step and the end of the log; a check on empty input fails.
 
 ### The perception add-on
+
+PCL 1.14 (every module of Ubuntu's `libpcl-dev`) with VTK 9.1 and an OpenMP runtime, and the ROS packages built on it: `perception_pcl` 2.6.6
+(`pcl_conversions`, `pcl_ros`) and `pcl_msgs` 1.0.0. Core + this add-on + the Gazebo add-on has every package of `ros-jazzy-desktop-full`.
+What a user needs comes first; how it is built and what was checked follows ("Details" below).
+
+**Install.** Unpack the archive next to the core, like the other add-ons ("Install, check, remove" above); `ros2-macos-addon list` then shows
+`perception`. If you use rosdep, run `ros2-macos-rosdep-init` again (see "rosdep": `libpcl-all-dev`, `libvtk9-dev` and the others then install nothing). No pip package is needed.
+
+**Build your own node** in a separate colcon workspace (a path with a space is fine; nothing of the add-on's build is needed):
+
+```cmake
+find_package(PCL REQUIRED COMPONENTS common io filters segmentation features search sample_consensus kdtree visualization)
+find_package(pcl_conversions REQUIRED)
+find_package(pcl_ros REQUIRED)
+add_executable(x src/x.cpp)
+target_link_libraries(x ${PCL_LIBRARIES})
+ament_target_dependencies(x pcl_conversions pcl_ros)
+```
+
+With the prefix sourced, `PCLConfig.cmake` finds the Boost, Eigen, FLANN, Qhull, VTK and OpenMP of the prefix (`opt/<name>`), never Homebrew's.
+`addons/perception/user_workspace/pcl_user` is a complete example, which the smoke test builds and runs. CMake 3.30 and later print policy
+warnings (CMP0167, CMP0144) from `PCLConfig.cmake` and its `FindFLANN.cmake`; they are PCL 1.14's own and harmless.
+
+**OpenMP, and PyTorch in the same process.** PCL's parallel code (`NormalEstimationOMP`, ...) runs on the add-on's OpenMP runtime,
+`opt/pcl_openmp/lib/libomp.dylib`, and is 4.4 times faster on 10 cores. Two OpenMP runtimes cannot live in one process, and pip's `torch` (and
+scikit-learn and others) brings a `libomp.dylib` of its own. Measured with torch 2.16.0 on Python 3.12.16: each alone works; when both run a
+parallel region the process aborts with `OMP: Error #15: Initializing libomp.dylib, but found libomp.dylib already initialized` (exit status 134),
+in either order; and if a PCL library has only been *loaded* and torch's first parallel operation comes after it, torch crashes with a segmentation fault.
+**What to do:** keep them in separate processes (ROS nodes are separate processes: a torch node and a PCL node never meet); or, in one process, make
+torch use the add-on's runtime by replacing `torch/lib/libomp.dylib` in your venv with a symbolic link to `<prefix>/opt/pcl_openmp/lib/libomp.dylib`
+(tried once with the versions above: all orders worked; a torch upgrade undoes it, and torch was not built for this libomp, so it is unsupported).
+This add-on does not set `KMP_DUPLICATE_LIB_OK=TRUE` for you: LLVM calls it unsafe, and with it set a test process ran both regions and then did not exit.
+
+#### Details
 
 `addons/perception/addon.repos` pins what Ubuntu's apt has for jazzy (`# release-bot: follow-apt`): **perception_pcl** 2.6.6 (`pcl_conversions`, `pcl_ros`, the `perception_pcl` metapackage) and **pcl_msgs** 1.0.0.
 Ubuntu's `ros-jazzy-perception` (0.11.0) depends on image_common, image_pipeline, image_transport_plugins, laser_filters, laser_geometry, perception_pcl, ros_base and vision_opencv; checked package by package
@@ -598,16 +658,25 @@ Patches (`addons/perception/deps/pcl/patches/`):
 **OpenMP.** Apple Clang compiles `#pragma omp` with `-Xpreprocessor -fopenmp` but ships neither `omp.h` nor a runtime, and Homebrew's `libomp` is not used here. PCL is built against the add-on's `libomp.dylib` (`opt/pcl_openmp`), and the patched
 `PCLConfig.cmake` finds it for the users of PCL: `find_package(PCL)` followed by `find_package(OpenMP COMPONENTS CXX)` (PCL does the second call itself) gives `OpenMP::OpenMP_CXX` with `-Xpreprocessor -fopenmp`, the include directory of `omp.h` and
 `opt/pcl_openmp/lib/libomp.dylib`; nothing is set by the user (the smoke test builds a package that calls `omp_get_max_threads()` and `pcl::NormalEstimationOMP`, in a path with a space, and reads the compile and link lines). **Gain**: `NormalEstimationOMP`, 400000 points, k = 20:
-1 thread 0.540 s, 10 threads 0.123 s, 4.38 times faster (the smoke test requires more than 1.3 on four or more cores).
-**Two OpenMP runtimes in one process abort.** PyTorch, scikit-learn and other pip packages bring a `libomp.dylib` of their own. When PCL's libraries (so `opt/pcl_openmp/lib/libomp.dylib`) and another copy under another path are loaded into one process, in either order, the process
-prints `OMP: Error #15: Initializing libomp.dylib, but found libomp.dylib already initialized.` and aborts (SIGABRT, exit status 134) as soon as the second runtime is loaded; the first one's parallel regions have run. Measured with a PCL-using library and a second library linked to a copy of
-the runtime under another path (the smoke test does both orders; `OMP_NUM_THREADS=1` does not help). This add-on does **not** set `KMP_DUPLICATE_LIB_OK`: LLVM calls it unsafe, and with it set the same two libraries ran but the process did not exit (observed once, killed after two minutes). What a user can do: keep the two worlds in separate processes (ROS nodes are processes of their own: a Python node that imports `torch` and a PCL node do not meet); in one process, make the other library use the add-on's `libomp.dylib` (build it against `opt/pcl_openmp`, or remove the pip package's own copy so that it finds this one), or the other way round: PCL's libraries are
-linked to the runtime (`libpcl_common` among them), so loading any of them is enough to start it, whether or not a class with `OMP` in its name is used. Setting `KMP_DUPLICATE_LIB_OK=TRUE` is the unsupported, user's own risk.
+1 thread 0.540 s, 10 threads 0.123 s, 4.38 times faster (the smoke test requires more than 1.3 on four or more cores). A package that asks rosdep for `libomp-dev` is *not* satisfied by the add-on (Homebrew's `libomp` would be installed: a second runtime).
 
-**Building your own node** (a separate colcon workspace against the unpacked prefix, with a space in its path and without the add-on's build tree; `addons/perception/user_workspace/pcl_user` is the example the smoke test builds):
-`find_package(PCL REQUIRED COMPONENTS common io filters segmentation features search sample_consensus kdtree visualization)`, `find_package(pcl_conversions)`, `find_package(pcl_ros)`, `target_link_libraries(x ${PCL_LIBRARIES})` and
-`ament_target_dependencies(x pcl_conversions pcl_ros)`. `PCLConfig.cmake` finds the add-on's (or the core's) Boost, Eigen, FLANN, Qhull, VTK and OpenMP through `opt/<name>`, never Homebrew's (it needs `CMAKE_PREFIX_PATH` from the sourced prefix, as every package of the add-on).
-CMake 3.30 and later print policy warnings (CMP0167, CMP0144) from `PCLConfig.cmake` and its `FindFLANN.cmake`: they are PCL 1.14's own and harmless.
+**Two OpenMP runtimes in one process, measured.** The smoke test uses a stand-in (a library linked to a copy of the add-on's runtime under another path, both orders: Error #15, exit 134, each side alone works). Once, outside the smoke test, with the real
+pip `torch` 2.16.0 (Python 3.12.16, its own `torch/lib/libomp.dylib`; the venv was deleted afterwards) and a library running `pcl::NormalEstimationOMP` through the add-on's libomp 21.1.8; "P load" is `ctypes.CDLL` of the PCL library, "P op" its parallel region, "T import" `import torch`, "T op" a parallel torch operation (`torch.set_num_threads(4)`, a sum over 20 million floats):
+
+| Order in one process | Result |
+|---|---|
+| T op; P op | abort, `OMP: Error #15`, exit 134 (torch's region ran) |
+| P op; T op | abort, `OMP: Error #15`, exit 134 (PCL's region ran) |
+| T import; P op | abort, `OMP: Error #15` |
+| P load; T op | **segmentation fault** at torch's first parallel operation (no Error #15) |
+| T import; P load · P load; T import · T op; P load | fine (the second runtime was loaded but not used, and torch's operation did not come after a loaded PCL library) |
+| T op or P op alone | fine |
+| the same orders with `torch/lib/libomp.dylib` replaced by a symbolic link to the add-on's `libomp.dylib` | all nine orders fine, results right (2000 finite normals; the sum 60000000) |
+
+`OMP_NUM_THREADS=1` does not help (the runtime registers itself when it initializes). `KMP_DUPLICATE_LIB_OK=TRUE` is the unsupported override: in an
+earlier stand-in test both regions ran, and the process then did not exit (observed once, killed after two minutes). It is not set by the add-on.
+
+**Building your own node**: the example above; `PCLConfig.cmake` is patched (`pclconfig_macos`) so that a package that finds PCL with only some components also works with `pcl_ros` (which is built against all of them and names `QHULL::QHULL` and the other `pcl_<module>` targets in its link interface).
 
 **Licences.** `opt/pcl/share/licenses/pcl/` has PCL's BSD-3-Clause text and what PCL bundles: the openNURBS sources of the surface module (McNeel's terms: free use of the source, "AS IS", the full text in `opennurbs-readme.txt`; its bundled zlib and R-tree, "entirely free for all uses"), the Poisson reconstruction (Kazhdan and Bolitho, BSD-3-Clause),
 METSlib (the copy PCL relicensed as BSD-3-Clause; the upstream project is GPL-3.0 or EPL-1.0 and is **not** used), cJSON (MIT) and LZF (BSD-style); nothing GPL-only is built. VTK's directory has its own texts and those of the bundled libraries; the ones with a choice: FreeType (FTL or GPL-2.0, both texts ship, the FTL is meant), gl2ps
@@ -615,13 +684,12 @@ METSlib (the copy PCL relicensed as BSD-3-Clause; the upstream project is GPL-3.
 
 **Perception and the other add-ons.** No file is in two archives (checked); each library two add-ons could need has a name of its own here (`opt/pcl_png`, `opt/pcl_boost`, `opt/pcl_openmp`; Nav2's libpng is `opt/png`). Perception can be removed first or last (`ros2-macos-addon remove perception`). Not in this add-on: other packages that need PCL (`octomap_server`, `pointcloud_to_laserscan`, sensor drivers such as velodyne).
 
-**Not tested**: the CI job (it cannot run here); X11/OSMesa/EGL rendering (not built); `pcl_viewer` and the interactive windows beyond `--gui` (a window opens for 8 seconds; the render test is off-screen); every grabber with hardware; the GPU and CUDA code; PCL's own unit tests (not built: `BUILD_global_tests=OFF`); Qt-based PCL apps; VTK's Python wrappers.
+**Not tested**: the CI job (it cannot run here); other pip packages than torch 2.16.0 with their own OpenMP runtime (scikit-learn, ...), and the torch table above is a one-off, not part of the smoke test; X11/OSMesa/EGL rendering (not built); `pcl_viewer` and the interactive windows beyond `--gui` (a window opens for 8 seconds; the render test is off-screen); every grabber with hardware; the GPU and CUDA code; PCL's own unit tests (not built: `BUILD_global_tests=OFF`); Qt-based PCL apps; VTK's Python wrappers.
 
 Smoke checks (`addons/perception/smoke.sh`, 30 add-on checks and the core's 30): `ros2-macos-addon` and the packages; all libraries of the 19 modules and the apps library; no Homebrew, Xcode or build path in any library of the add-on; what `PCLConfig.cmake` finds; licence texts, `SOURCE` and `THIRD_PARTY_LICENSES-perception.md`;
 the user's package built and run (a `pcl_conversions` round trip of 100 known points and `pcl_ros::transformPointCloud`; RANSAC plane segmentation (400 inliers) with `ExtractIndices` (the 25 others), `VoxelGrid` and `KdTreeFLANN`; `NormalEstimationOMP` on a sphere; the compile and link lines); the `VoxelGrid` filter as a node and as a component in a container (a 10 x 10 x 10 grid in, 8 centroids out; another leaf size,
 one point) and the other components' registration; `pcd_to_pointcloud` and `pointcloud_to_pcd` with a small file; the programs (`pcl_pcd2ply`, `pcl_ply2pcd`, `pcl_convert_pcd_ascii_binary`, `pcl_pcd2vtk`); the OpenMP speed-up; the two-runtimes test in both orders; a `PCLVisualizer` rendering off-screen into an image whose pixels are counted (without a usable OpenGL, as on a virtual machine, it is a SKIP that says so, never a pass).
 Negative checks: the voxel test refuses a wrong expected count and a missing node, the rendering test refuses wrong colours. With `--gui`, `pcl_viewer` opens a window on a small cloud.
-
 
 ## Patches
 

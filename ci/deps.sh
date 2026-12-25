@@ -10,7 +10,7 @@
 #
 # On GitHub Actions (or with CI_CLEAN=1) the scratch directories (.deps/src, .deps/build,
 # .deps/downloads, .deps/pyside2-build: ~1.8 GB) are removed afterwards: the runner has
-# 14 GB, and only the prefixes are cached or used.
+# free space (documented as 14 GB; about 90 GB were seen), and only the prefixes are cached or used.
 set -euo pipefail
 # shellcheck source=ci/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

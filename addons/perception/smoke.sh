@@ -3,7 +3,7 @@
 # helpers defined there: check, skip, limit, wait_for, wait_s, spawn, stop_spawned, has_node, $WORK, $PREFIX, $ROOT, $GUI,
 # $ADDONS. Every check runs something; waits are polls for a condition with a timeout in real seconds, never fixed sleeps; a
 # check that fails says which step failed and shows the tail of the log it read. As in the core's checks, DYLD_* is gone here:
-# a library only found through it is a broken rpath. Without a usable OpenGL (a virtual machine) the rendering check is a SKIP
+# a library only found through it is a broken rpath. Without a usable OpenGL (not known for GitHub's runner until the job has run once) the rendering check is a SKIP
 # that says so, never a pass.
 
 P=$WORK/perception; mkdir -p "$P"

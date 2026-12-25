@@ -35,7 +35,8 @@ env:
 jobs:
   build:
     # Apple silicon, standard (free for public repositories) runner: 3 vCPU (M1),
-    # 7 GB RAM, 14 GB disk, 6 h per job. `macos-latest` is the same hardware but moves
+    # 7 GB RAM, 6 h per job; disk: the documentation says 14 GB, the macos-26 runner of the Gazebo job (run 51653597223, 2026-12-24)
+    # had about 90 GB free. The jobs delete what they no longer need anyway. `macos-latest` is the same hardware but moves
     # to the next macOS image without notice; the cache key includes the Xcode and SDK
     # versions, so the image can be changed here without poisoning the cache.
     runs-on: macos-26
@@ -311,7 +312,8 @@ jobs:
 
   # The Gazebo add-on: the same steps as Nav2's. Much more to build (Ogre-next, DART, Qt Quick, GDAL, FFmpeg ...:
   # about 1.5 h on a 3-core runner by estimate, see the README); its third-party prefixes have a cache of their own.
-  # Its smoke test renders on Metal and reports SKIP when the runner (a virtual machine) has no Metal device.
+  # Its smoke test renders on Metal: the runner has a Metal device (run 51653597223: 46 checks passed, none skipped), and the check
+  # reports SKIP, never a pass, on a machine that has none.
   addon-gazebo:
     needs: build
     runs-on: macos-26
@@ -426,8 +428,8 @@ jobs:
   # The perception add-on (PCL, VTK with Qt, OpenMP, perception_pcl): the same steps as the others. Its libraries are the long part: on
   # the 10-core Mac they took 298 s (VTK, 6 jobs) and 221 s (PCL, 6 jobs); on this runner (3 cores, 7 GB: VTK with 3 jobs, PCL with 2, whose
   # template instantiations need about 2 GB a file) about 12 minutes each, by estimate (not run here). They have a cache of their own
-  # (ci/key.sh --addon), so the usual run builds only the overlay. The smoke test renders off-screen through VTK and reports SKIP
-  # when the runner (a virtual machine) has no usable OpenGL.
+  # (ci/key.sh --addon), so the usual run builds only the overlay. The smoke test renders off-screen through VTK (OpenGL); whether
+  # the runner has a usable OpenGL is not known until this job has run once (it reports SKIP, never a pass, if it has none).
   addon-perception:
     needs: build
     runs-on: macos-26
