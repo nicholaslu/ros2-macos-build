@@ -71,11 +71,6 @@ with an "Apple could not verify" dialog, the program waiting until it is dismiss
 not copy the flag, and `install.sh` downloads with curl, which sets none. Unpacked it in the
 Finder already? `xattr -dr com.apple.quarantine <prefix>` clears the flag.
 
-**Licence note for `gazebo`:** the Gazebo add-on (and so `desktop-full`) contains Qt Charts, which is
-GPL-3.0-only, with no LGPL option; the rest of the add-on is under its own licences. Gazebo's GUI loads
-it only for its plotting panels. The installer prints where its `NOTE` file is:
-`<prefix>/opt/qt5/share/licenses/qtcharts/NOTE`.
-
 ```
 shasum -a 256 -c SHA256SUMS.txt
 tar -xf ros2-jazzy-20260618-macos-arm64.tar.xz
@@ -84,6 +79,11 @@ python3.12 -m venv ~/ros2-venv                       # 3.10 for Humble, 3.14 for
 source ~/ros2-venv/bin/activate
 source ros2-jazzy-20260618-macos-arm64/setup.bash
 ```
+
+**Licence note for `gazebo`:** the Gazebo add-on (and so `desktop-full`) contains Qt Charts, which is
+GPL-3.0-only, with no LGPL option; the rest of the add-on is under its own licences. Gazebo's GUI loads
+it only for its plotting panels. The installer prints where its `NOTE` file is:
+`<prefix>/opt/qt5/share/licenses/qtcharts/NOTE`.
 
 ## Building
 

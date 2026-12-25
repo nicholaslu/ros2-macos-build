@@ -209,9 +209,10 @@ names=() sumfiles=()
 for p in "${parts[@]}"; do
   base="${p%|*}" sums="${p#*|}"
   if ! get "$sums"; then
-    if [ "$variant" = desktop-full ]; then
-      die "no $sums in $tag: this release lacks an add-on that desktop-full needs (perception and gazebo). Use --variant desktop"
-    fi
+    case "$variant|$sums" in
+      "desktop-full|SHA256SUMS-perception-"*|"desktop-full|SHA256SUMS-gazebo-"*)
+        die "no $sums in $tag: this release lacks an add-on that desktop-full needs (perception and gazebo). Use --variant desktop" ;;
+    esac
     die "no $sums in $tag"
   fi
   name="$(awk -v b="$base" '{ f = $2; sub(/^\*/, "", f) } f ~ "^" b "\\.tar\\." { print f; exit }' "$work/$sums")"
