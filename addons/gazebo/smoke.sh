@@ -116,10 +116,6 @@ SDF
 # network interfaces and inside VMs: everything here talks over the loopback interface.
 export GZ_IP=127.0.0.1
 
-# wait_s <seconds> <command...>: poll until the command succeeds or the time is up (wait_for counts rounds, not seconds,
-# and one round of these commands can take several seconds).
-wait_s() { local end=$((SECONDS + $1)); shift; while [ $SECONDS -lt $end ]; do "$@" > /dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
-
 # z_of <model>: the z of a model in a Pose_V text message on stdin; "none" for anything else (an empty input too).
 z_of() {
   python3 -c '
@@ -131,37 +127,22 @@ print(m.group(1) if m else "none")' "$1"
 # pose_z <world> <model>: the z of one model, from one message of the world's pose topic ("none" if there is none yet).
 pose_z() { limit 5 gz topic -e -t "/world/$1/pose/info" -n 1 2> /dev/null | z_of "$2"; }
 have_z() { [ "$(pose_z "$1" "$2")" != none ]; }
-# Everything this script starts runs in a process group of its own (setsid), recorded here: `gz` is a Ruby wrapper
-# whose real process renames itself ("gz gui ...") and outlives the wrapper, and a pattern like "ros2 launch ros_gz_sim"
-# would also match the user's own launches. stop_gz stops exactly these groups, by pid, and nothing else.
-SPAWNED=()
-# spawn <log> <command...>: starts the command in the background in its own group; its pid (= the group's) is in $SPAWNED_PID.
-spawn() {
-  local log=$1; shift
-  perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@" > "$log" 2>&1 &
-  SPAWNED_PID=$!; SPAWNED+=("$SPAWNED_PID")
-}
-stop_gz() {
-  local p
-  for p in ${SPAWNED[@]+"${SPAWNED[@]}"}; do kill -TERM -- "-$p" 2> /dev/null; done
-  sleep 1
-  for p in ${SPAWNED[@]+"${SPAWNED[@]}"}; do kill -KILL -- "-$p" 2> /dev/null; wait "$p" 2> /dev/null; done
-  SPAWNED=()
-  return 0
-}
+# spawn, stop_spawned and wait_s are the helpers of tools/smoke_test.sh (shared with the other add-ons): `gz` is a Ruby wrapper
+# whose real process renames itself ("gz gui ...") and outlives the wrapper, which is why everything started here runs in a
+# process group of its own that stop_spawned ends by pid.
 
 # A sphere dropped from 3 m must fall: the pose topic first shows it high, then at least a metre lower.
 # <engine> is the gz-physics plugin: dartsim (the default), bullet-featherstone.
 ball_falls() {
   local engine=$1 log="$G/server-$1.log" z1="none" z2 pid ok=1
   spawn "$log" gz sim -s -r -v 3 --physics-engine "gz-physics-$engine-plugin" "$G/drop.sdf"; pid=$SPAWNED_PID
-  if ! wait_s 90 have_z drop ball; then echo "step 1: no pose of 'ball' on /world/drop/pose/info within 90 s"; tail -15 "$log"; stop_gz; return 1; fi
+  if ! wait_s 90 have_z drop ball; then echo "step 1: no pose of 'ball' on /world/drop/pose/info within 90 s"; tail -15 "$log"; stop_spawned; return 1; fi
   z1=$(pose_z drop ball)
   fell() { local z; z=$(pose_z drop ball); [ "$z" != none ] && python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) < float(sys.argv[2]) - 1 else 1)" "$z" "$1"; }
   if wait_s 30 fell "$z1"; then ok=0; fi
   z2=$(pose_z drop ball)
   [ $ok -eq 0 ] && echo "$engine: ball fell from z=$z1 to z=$z2" || { echo "step 2: ball did not fall by 1 m within 30 s (z=$z1, then $z2)"; tail -6 "$log"; }
-  stop_gz
+  stop_spawned
   return $ok
 }
 check "gz sim server: a falling body, DART (the default engine)" ball_falls dartsim
@@ -183,7 +164,7 @@ ros_gz_works() {
     if ! wait_s 30 have_z drop spawned_box; then echo "step 3: ros_gz_sim create: no 'spawned_box' in the world within 30 s"; tail -8 "$G/create.log"; ok=2; fi
   fi
   [ $ok -eq 1 ] && ok=0
-  stop_gz
+  stop_spawned
   [ $ok -eq 0 ] && echo "ros_gz: /clock bridged, box spawned (z=$(pose_z drop spawned_box 2> /dev/null))"
   return $ok
 }
@@ -248,7 +229,7 @@ metal_camera_image() {
   else
     echo "step 1: no image on /cam within 120 s"; tail -15 "$log"
   fi
-  stop_gz
+  stop_spawned
   return $ok
 }
 python3 "$G/metal_device.py" > "$G/metal_device.txt" 2>&1; metal=$?
@@ -276,7 +257,7 @@ plotting_panel() { # <panel>: 0 loaded and still running, 1 QML error or plugin 
     kill -TERM -- "-$pid" 2> /dev/null
     wait_s 15 bash -c "! kill -0 $pid 2> /dev/null"                  # let gz flush its log and end
   fi
-  stop_gz
+  stop_spawned
   if grep -aqE "Failed to instantiate QML|is not installed|\[Err\]" "$log"; then rc=1
   elif ! grep -aq "Loaded plugin.*$panel" "$log"; then rc=1
   elif [ $ended -eq 1 ]; then rc=3; fi
@@ -332,7 +313,7 @@ if [ "$GUI" = "--gui" ]; then
       else ok=0; fi
     fi
     [ $ok -eq 0 ] || { tail -12 "$G/gui.log"; echo "step: $why"; }
-    stop_gz
+    stop_spawned
     return $ok
   }
   check "gz sim -g: the GUI starts against a server, its QML plugins load without errors" gui_starts

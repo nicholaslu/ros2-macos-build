@@ -144,6 +144,27 @@ skip() {  # skip <name> <reason>: a check that cannot run on this machine; it sa
 # wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
 wait_for() { local n=$(( $1 * 2 )); shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
 has_node() { ros2 node list 2>/dev/null | grep -qx "$1"; }
+# wait_s <seconds> <command...>: poll until the command succeeds or the time is up. wait_for counts rounds, not seconds, and one
+# round of a command that takes seconds itself (gz topic, ros2 topic echo) is much longer than its 0.5 s sleep.
+wait_s() { local end=$((SECONDS + $1)); shift; while [ $SECONDS -lt $end ]; do "$@" > /dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
+# Everything an add-on's checks start in the background runs in a process group of its own (setsid), recorded here: a launcher
+# (`gz`, `ros2 launch`) starts processes that rename themselves and outlive it, and a name pattern would also match the user's
+# own. stop_spawned stops exactly these groups, by pid, and nothing else.
+SPAWNED=()
+# spawn <log> <command...>: starts the command in the background in its own group; its pid (= the group's) is in $SPAWNED_PID.
+spawn() {
+  local log=$1; shift
+  perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@" > "$log" 2>&1 &
+  SPAWNED_PID=$!; SPAWNED+=("$SPAWNED_PID")
+}
+stop_spawned() {
+  local p
+  for p in ${SPAWNED[@]+"${SPAWNED[@]}"}; do kill -TERM -- "-$p" 2> /dev/null; done
+  sleep 1
+  for p in ${SPAWNED[@]+"${SPAWNED[@]}"}; do kill -KILL -- "-$p" 2> /dev/null; wait "$p" 2> /dev/null; done
+  SPAWNED=()
+  return 0
+}
 # A node that must come up and stay up: it appears in the graph, and the process is alive.
 node_stays_up() {  # node_stays_up <node name> <ros2 run args...>
   local node=$1 pid ok=1; shift
