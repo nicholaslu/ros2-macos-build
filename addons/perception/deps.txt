@@ -1,0 +1,9 @@
+# Third-party prefixes of the perception add-on (.deps/<name>, shipped as opt/<name>), in build order.
+# pcl_boost: Boost.Iostreams, which the core's Boost does not have, under a name of its own (deps/pcl_boost/build.sh).
+flann
+qhull
+pcl_boost
+pcl_openmp
+pcl_png
+vtk
+pcl

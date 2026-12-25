@@ -1,0 +1,3 @@
+# Python packages the perception add-on needs at run time, on top of requirements-runtime.txt (the smoke test installs
+# both into its fresh venv). None: pcl_ros and pcl_conversions are C++ only, and no Python bindings of PCL or VTK are
+# built (VTK's wrappers: `pip install vtk` gives them, for its own VTK).

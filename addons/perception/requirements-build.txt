@@ -1,0 +1,5 @@
+# Build tools of the perception add-on, on top of requirements-build.txt: run from the build venv, never from
+# Homebrew (addons/build_deps.sh and addons/build.sh install them there). pkgconf stands in for Ubuntu's
+# pkg-config: FLANN's and PCL's CMake files find liblz4 and libqhull through it (the same pin as the Gazebo add-on); VTK is built with Ninja.
+pkgconf==2.3.0.post2
+ninja==1.11.1.4
