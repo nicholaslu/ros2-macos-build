@@ -93,7 +93,7 @@ bad() { echo "FAIL  $1"; shift; printf '      %s\n' "$@"; fail=1; }
 resolved() {  # resolved <sources dir> <key>: what rosdep would install for the key (empty: nothing); "ERROR: ..." when it has no rule at all
   local out rc
   out="$(cd "$WORK/ws" && run "$1" rosdep resolve "$2" 2>&1)"; rc=$?
-  if [[ $rc -ne 0 ]]; then echo "ERROR: $(echo "$out" | grep -v '^WARNING' | grep -v '^$' | head -1)"; return; fi
+  if [[ $rc -ne 0 ]]; then echo "$(echo "$out" | grep -v '^WARNING' | grep -v '^$' | head -1 | sed 's/^ERROR: *//; s/^/ERROR: /')"; return; fi
   echo "$out" | grep -v '^#' | grep -v '^WARNING' | tr '\n' ' ' | sed 's/ *$//'
 }
 
