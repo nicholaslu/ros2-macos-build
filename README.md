@@ -563,7 +563,7 @@ Ubuntu's `ros-jazzy-perception` (0.11.0) depends on image_common, image_pipeline
 against the core (232 packages in the closure), the four PCL packages are the only ones it lacks (the metapackages `perception`, `ros_base`, `ros_core` and `rosidl_generator_rs` are the core's choice, see above). With this add-on
 and the Gazebo one, core + `perception` + `gazebo` has every package of `ros-jazzy-desktop-full` (= `desktop` + `perception` + `ros-gz-sim-demos` + `simulation`).
 `pcl_ros` 2.6.6 builds what upstream builds: the filter components (`ExtractIndices`, `PassThrough`, `ProjectInliers`, `RadiusOutlierRemoval`, `StatisticalOutlierRemoval`, `CropBox`, `VoxelGrid`, each also as `filter_*_node`),
-`pcl_ros_tf` (`transformPointCloud`) and the tools `pcd_to_pointcloud`, `pointcloud_to_pcd` and `combined_pointcloud_to_pcd` (its segmentation, features and surface nodelets are commented out upstream).
+`pcl_ros_tf` (`transformPointCloud`) and the tools `pcd_to_pointcloud`, `pointcloud_to_pcd` and `combined_pointcloud_to_pcd` (its io, features, segmentation and surface nodelets are commented out upstream).
 
 Third-party libraries, from source into `.deps/<name>` (`addons/perception/deps/<name>/build.sh`) and shipped as `opt/<name>`, each fetched with a pinned sha256 (build times: 10-core Mac, the core unpacked; sizes are the installed prefix):
 
@@ -585,7 +585,7 @@ PCL 1.14.0 is built as shared libraries against the core's Boost 1.83 and Eigen 
 of Ubuntu's `libpcl-dev`; 21 libraries, `libpcl_io_ply` included). No SSE or `-march=native` flags (the archive runs on every Apple silicon Mac). The programs: `pcl_viewer` (a bundle, with `bin/pcl_viewer` that starts it) and 25 converters and small tools
 (`pcl_pcd2ply`, `pcl_ply2pcd`, `pcl_pcd2vtk`, `pcl_vtk2pcd`, `pcl_obj2pcd`, `pcl_convert_pcd_ascii_binary`, `pcl_transform_point_cloud`, ...); the other 80 programs (`pcl_icp`, `pcl_voxel_grid`, the examples of Ubuntu's `pcl-tools`) are built and not shipped. `opt/pcl/bin` is on the `PATH` of the sourced prefix.
 **Left out** (no driver for them on macOS, or a vendor SDK): OpenNI and OpenNI2 (`OpenNIGrabber`, `OpenNI2Grabber`, the ONI file grabber, the `openni_camera` classes), libusb (`DinastGrabber`), Ensenso (`EnsensoGrabber`), DAVID SDK (`DavidSDKGrabber`), DepthSense (`DepthSenseGrabber`), RealSense and RealSense2 (`RealSenseGrabber`, `RealSense2Grabber`) and CUDA (`pcl::gpu`, `pcl::cuda`); their headers are not installed and the programs that use them are not built. Every other grabber is in:
-`PCDGrabber`, `ImageGrabber`, `HDLGrabber` and `VLPGrabber` (libpcap, the SDK's), `TimGrabber`, `RobotEyeGrabber`, `FotonicGrabber`. Nothing is detected from Homebrew: the configure log, the CMake cache and `otool -L` of every library were checked, and the smoke test asks `PCLConfig.cmake` where it finds Boost, Eigen, FLANN, Qhull, VTK, libpng and the OpenMP runtime.
+`PCDGrabber`, `ImageGrabber`, `HDLGrabber` and `VLPGrabber` (libpcap, the SDK's), `TimGrabber` and `RobotEyeGrabber` (`fotonic_grabber.h` is installed, and `#error`s: PCL dropped the FZ-API). Nothing is detected from Homebrew: the configure log, the CMake cache and `otool -L` of every library were checked, and the smoke test asks `PCLConfig.cmake` where it finds Boost, Eigen, FLANN, Qhull, VTK, libpng and the OpenMP runtime.
 
 Patches (`addons/perception/deps/pcl/patches/`):
 
