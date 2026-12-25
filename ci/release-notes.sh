@@ -16,6 +16,7 @@ minor="$(python_minor)"
 target="${MACOSX_DEPLOYMENT_TARGET:-14.0}"
 xcode="$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')"
 sdk="$(xcrun --show-sdk-version)"
+pcl="$(sed -n 's/^PCL_VERSION=//p' "$CI_ROOT/addons/perception/deps/pcl/build.sh")"   # the perception add-on's PCL
 
 cat <<EOF
 ROS 2 \`${DISTRO}\` for macOS on Apple silicon, built from source into one relocatable
@@ -81,8 +82,13 @@ see "Add-ons" in the \`${DISTRO}\` branch's README. This release has:
 
 - \`nav2\`: Nav2 with BehaviorTree.CPP, slam_toolbox, robot_localization and ros2_control.
 - \`gazebo\`: Gazebo Harmonic (the \`gz_*_vendor\` packages) and \`ros_gz\` (\`ros_gz_sim\`, \`ros_gz_bridge\`, \`ros_gz_image\`,
-  \`ros_gz_interfaces\`), rendering with Ogre-next on Metal. Both add-ons can be unpacked into one prefix, in either
-  order, and removed in either order. **Licence note:** the \`gazebo\` add-on contains Qt Charts 5.15, which is GPL-3.0-only
+  \`ros_gz_interfaces\`), rendering with Ogre-next on Metal.
+- \`perception\`: PCL ${pcl} with VTK (Cocoa and OpenGL, with Qt support), OpenMP (LLVM's runtime), FLANN and Qhull, and the PCL
+  packages of Ubuntu's \`ros-${DISTRO}-perception\`: \`pcl_conversions\`, \`pcl_ros\`, \`pcl_msgs\`, \`perception_pcl\`. Without the
+  OpenNI, OpenNI2 and libusb grabbers (no driver for Kinect-type cameras), CUDA and the vendor SDKs.
+
+All add-ons can be unpacked into one prefix, in either order, and removed in either order (core + \`gazebo\` + \`perception\` covers
+Ubuntu's \`ros-${DISTRO}-desktop-full\`, except for its metapackages). **Licence note for \`gazebo\`:** the \`gazebo\` add-on contains Qt Charts 5.15, which is GPL-3.0-only
   (no LGPL option; the rest of the add-on is under its own licences). Gazebo's GUI loads it only when a plotting panel is
   opened; whoever does not want it can delete its files, which are listed in the archive in
   \`opt/qt5/share/licenses/qtcharts/NOTE\` (only those two panels stop working).
