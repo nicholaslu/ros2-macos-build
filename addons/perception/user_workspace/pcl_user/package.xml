@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>pcl_user</name>
+  <version>0.0.1</version>
+  <description>A user's nodes on the perception add-on: PCL components, pcl_conversions, pcl_ros, OpenMP and the visualization library, built in a separate workspace (addons/perception/smoke.sh)</description>
+  <maintainer email="user@example.invalid">user</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>pcl_conversions</depend>
+  <depend>pcl_ros</depend>
+  <depend>sensor_msgs</depend>
+  <depend>rclcpp</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
