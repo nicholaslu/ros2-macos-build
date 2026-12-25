@@ -210,7 +210,7 @@ for p in "${parts[@]}"; do
   base="${p%|*}" sums="${p#*|}"
   if ! get "$sums"; then
     if [ "$variant" = desktop-full ]; then
-      die "no $sums in $tag: this release lacks an add-on that desktop-full needs (perception and gazebo; today only Jazzy has them). Use --variant desktop"
+      die "no $sums in $tag: this release lacks an add-on that desktop-full needs (perception and gazebo). Use --variant desktop"
     fi
     die "no $sums in $tag"
   fi
