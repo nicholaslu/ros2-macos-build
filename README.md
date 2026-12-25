@@ -15,8 +15,8 @@ in ros2-android-build: the release bot sets each to the version `apt install` gi
 `rqt_image_view`, `angles`, `xacro`, `filters`, `vision_msgs`, `diagnostics`, `image_pipeline`,
 `image_transport_plugins`, `rqt_common_plugins`, `joystick_drivers` (only `joy` and `sdl2_vendor`),
 `teleop_twist_keyboard`, `teleop_twist_joy`, `depthimage_to_laserscan` and `laser_filters`.
-Not included from the desktop closures: everything PCL-based (`pcl_msgs`, `pcl_conversions`,
-`pcl_ros`, `perception_pcl`), Gazebo (`gz-*`, `ros_gz`, `sdformat`) and `rosidl_generator_rs`.
+Not included from the desktop closures (they are add-ons, see "Add-ons"): everything PCL-based (`pcl_msgs`, `pcl_conversions`,
+`pcl_ros`, `perception_pcl`: the perception add-on) and Gazebo (`gz-*`, `ros_gz`, `sdformat`: the Gazebo add-on); and `rosidl_generator_rs`.
 
 ## Build
 
@@ -106,7 +106,7 @@ run):
 |---|---|---|
 | `ros2-jazzy-ros-base-<date>-macos-arm64.tar.xz` | the packages of the `ros_base` metapackage of [ros2/variants](https://github.com/ros2/variants) (`ros_core`, `rosbag2`, `geometry2`, `kdl_parser`, `urdf`, `robot_state_publisher`) and their run-time closure (`depend`, `exec_depend`, `build_export_depend`, `buildtool_export_depend`, and the RMW implementations a `group_depend` names), with headers and CMake files so workspaces can be built on it; of the third-party prefixes only what that closure needs (OpenSSL, Eigen, Bullet, TinyXML-2, Graphviz's `dot` for `tf2_tools`) | `ros-jazzy-ros-base` |
 | `ros2-jazzy-<date>-macos-arm64.tar.xz` | everything the build has: ros-base plus RViz, rqt, the demos, the image pipeline, OpenCV, Qt 5, PySide2, ... | `ros-jazzy-desktop` |
-| desktop-full (later) | desktop plus add-ons such as Nav2 (below) | `ros-jazzy-desktop-full` |
+| desktop-full (later) | desktop plus the `perception` and `gazebo` add-ons (below; `ros-jazzy-desktop-full` is `desktop` + `perception` + `ros-gz-sim-demos` + `simulation`) | `ros-jazzy-desktop-full` |
 
 `tools/rosbase.py` computes the ros-base file list from the build's own records
 (`ws/build/<package>/install_manifest.txt`, `install.log` of the Python packages, the package's
@@ -270,6 +270,7 @@ prefix and installed **into** it, like `apt install ros-jazzy-navigation2` adds 
 |---|---|---|
 | `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.xz` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, ros2_control and its controllers, joint_state_publisher, the TurtleBot 3/4 robot descriptions; see "The Nav2 add-on" |
 | `gazebo` | `ros2-jazzy-gazebo-<release>-macos-arm64.tar.xz` | Gazebo Harmonic (the `gz_*_vendor` packages: Gazebo Sim with DART and Bullet physics, Ogre-next rendering on Metal, the Qt Quick GUI), `ros_gz` (`ros_gz_sim`, `ros_gz_bridge`, `ros_gz_image`, `ros_gz_interfaces`) and its message packages; see "The Gazebo add-on" |
+| `perception` | `ros2-jazzy-perception-<release>-macos-arm64.tar.xz` | PCL 1.14 (every module of Ubuntu's `libpcl-dev`, shared) with VTK 9.1 (Cocoa/OpenGL, Qt 5 support), OpenMP (LLVM's runtime), FLANN and Qhull, and `perception_pcl` 2.6.6 (`pcl_conversions`, `pcl_ros`) with `pcl_msgs`; see "The perception add-on" |
 
 **Archive names.** `ros2-<distro>-<addon>-<release>-macos-<arch>.tar.xz`, where `<release>` is the core's slug without the distro (`20260618`, `20260618-1` for a respin, the commit's 7 hex digits on a branch build): the add-on says which core it belongs to; checksums in `SHA256SUMS-<addon>-<release>.txt`. `ci/meta.sh --addon <name>` is the one place that builds the names.
 
@@ -297,7 +298,7 @@ branch).
   core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`. **Add-ons are independent of each other**: each can be unpacked
   and removed alone, in any order, and the files of two add-ons never overlap (`ros2-macos-addon remove` deletes the
   manifest's files and nothing else). A library two add-ons need but the core does not has a name of its own in each:
-  Nav2's `opt/zeromq` and `opt/fmt`, Gazebo's `opt/gz_zeromq` and `opt/gz_fmt` (same versions, separate files, each with its
+  Nav2's `opt/zeromq` and `opt/fmt`, Gazebo's `opt/gz_zeromq` and `opt/gz_fmt`, and the perception add-on's `opt/pcl_png` (libpng; Nav2 has `opt/png`) and `opt/pcl_boost` (Boost.Iostreams, which the core's Boost lacks), `opt/pcl_openmp` (same versions, separate files, each with its
   own `*_macos_dep` pseudo-package and licence texts). There is no add-on that another one depends on.
   Files an add-on needs *inside* a prefix of the core (Gazebo's Qt Quick modules: new files under the core's `opt/qt5`)
   are new files there like any other: a path the core has is still a collision.
@@ -321,7 +322,7 @@ branch).
 `deps/<lib>/build.sh` (third-party libraries, built against the unpacked core by
 `addons/build_deps.sh`), `patches/`, `ignore.txt` (packages not built), `colcon.meta`,
 `requirements.txt`, `requirements-build.txt` (build tools run from the build venv, pinned: `addons/build_deps.sh` and
-`addons/build.sh` install it) and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml`.
+`addons/build.sh` install it), `pre_build.sh` (optional: run by `addons/build.sh` with the unpacked core before the colcon build, for what a prefix names next to itself in the archive's layout and `.deps/` does not have) and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml`.
 A dependency prefix may carry `share/macos_dep.dsv` (lines `prepend-non-duplicate-if-exists;GDAL_DATA;share/gdal`: an
 environment variable and a path inside the prefix; the packager makes them the prefix's colcon hook, relative to the
 install prefix) and a `.merge-into-core` marker (a path such as `opt/qt5`: its files are added to that prefix of the core,
@@ -555,6 +556,72 @@ in a headless server whose 64x48 image must show the red box (more than 5 % red 
 and counted, never a pass. With `--gui`, `gz sim -g` starts against a server, loads its plugins (MinimalScene's 3D view among them) and stays up without errors; this 17th check passed on the Mac the add-on was built on (a window opens; not part of the counts above). Every wait has a timeout
 and a failure prints the failing step and the end of the log; a check on empty input fails.
 
+### The perception add-on
+
+`addons/perception/addon.repos` pins what Ubuntu's apt has for jazzy (`# release-bot: follow-apt`): **perception_pcl** 2.6.6 (`pcl_conversions`, `pcl_ros`, the `perception_pcl` metapackage) and **pcl_msgs** 1.0.0.
+Ubuntu's `ros-jazzy-perception` (0.11.0) depends on image_common, image_pipeline, image_transport_plugins, laser_filters, laser_geometry, perception_pcl, ros_base and vision_opencv; checked package by package
+against the core (232 packages in the closure), the four PCL packages are the only ones it lacks (the metapackages `perception`, `ros_base`, `ros_core` and `rosidl_generator_rs` are the core's choice, see above). With this add-on
+and the Gazebo one, core + `perception` + `gazebo` has every package of `ros-jazzy-desktop-full` (= `desktop` + `perception` + `ros-gz-sim-demos` + `simulation`).
+`pcl_ros` 2.6.6 builds what upstream builds: the filter components (`ExtractIndices`, `PassThrough`, `ProjectInliers`, `RadiusOutlierRemoval`, `StatisticalOutlierRemoval`, `CropBox`, `VoxelGrid`, each also as `filter_*_node`),
+`pcl_ros_tf` (`transformPointCloud`) and the tools `pcd_to_pointcloud`, `pointcloud_to_pcd` and `combined_pointcloud_to_pcd` (its segmentation, features and surface nodelets are commented out upstream).
+
+Third-party libraries, from source into `.deps/<name>` (`addons/perception/deps/<name>/build.sh`) and shipped as `opt/<name>`, each fetched with a pinned sha256 (build times: 10-core Mac, the core unpacked; sizes are the installed prefix):
+
+| | Version | Installed | Build | Notes |
+|---|---|---|---|---|
+| FLANN (`opt/flann`) | 1.9.2 | 14 MB | 30 s | Ubuntu's version; its LZ4 is the core's (`opt/liblz4_vendor`, found as the sibling directory); no OpenMP, no Python/MATLAB bindings |
+| Qhull (`opt/qhull`) | 2020.2 | 2 MB | 2 s | shared libraries |
+| Boost.Iostreams (`opt/pcl_boost`) | 1.83.0 | 1 MB | 23 s | the one compiled Boost library PCL needs that the core's Boost does not have (`libpcl_boost_iostreams.dylib` and a `boost_iostreams-config.cmake`; built from the core's Boost version, headers are the core's; the core is unchanged) |
+| LLVM OpenMP runtime (`opt/pcl_openmp`) | 21.1.8 | 1 MB | 7 s | `libomp.dylib` and `omp.h`; the release of the Xcode's Clang (21): that compiler emits `__kmpc_dispatch_deinit`, which LLVM 18's runtime (Ubuntu's `libomp-dev`) lacks |
+| libpng (`opt/pcl_png`) | 1.6.43 | 1 MB | 10 s | Nav2's `opt/png` is a library of its own add-on |
+| VTK (`opt/vtk`) | 9.1.0 | 133 MB | 298 s | Ubuntu's version; Cocoa and OpenGL (`RenderingOpenGL2`), Qt 5 support (`GUISupportQt`, `RenderingQt`, `ViewsQt`: the core's Qt; no Qt Quick, which the core does not have), all default modules; no MPI, Java, Tcl/Tk, database or Python wrappers (`pip install vtk` is the way to VTK in Python: it brings its own VTK, which does not see this one); bundled third-party libraries, with their licences |
+| PCL (`opt/pcl`) | 1.14.0 | 122 MB | 221 s | every module of Ubuntu's `libpcl-dev` (see below) |
+
+VTK 9.1.0 builds with the current Xcode with two small patches (`addons/perception/deps/vtk/patches/`: `vtk_png_no_fp_h` — its bundled libpng includes `<fp.h>`, a header macOS has not had for years; `vtk_octree_member_typo` — a misspelt member in code Clang now
+checks before it is instantiated) and one compiler flag: the bundled HDF5, NetCDF and CGNS fail on Clang 16 and later with `-Wincompatible-function-pointer-types` as an error, which is downgraded to a warning (`-Wno-error=…`). That is a run-time risk only for those three file readers, which PCL does not use.
+The build (Ninja, 6 jobs) peaks at about 2.1 GB of disk and its build tree (313 MB) is deleted right after the install. A CI runner (3 cores, 7 GB) builds it with 3 jobs.
+
+PCL 1.14.0 is built as shared libraries against the core's Boost 1.83 and Eigen 3.4, the add-on's FLANN, Qhull, libpng, VTK and OpenMP, the SDK's libpcap and zlib: **common, kdtree, octree, search, sample_consensus, filters, features, keypoints, ml, segmentation, io, surface, registration, recognition, tracking, stereo, people, outofcore, visualization** and the **apps** library (all 19 modules and the apps library
+of Ubuntu's `libpcl-dev`; 21 libraries, `libpcl_io_ply` included). No SSE or `-march=native` flags (the archive runs on every Apple silicon Mac). The programs: `pcl_viewer` (a bundle, with `bin/pcl_viewer` that starts it) and 25 converters and small tools
+(`pcl_pcd2ply`, `pcl_ply2pcd`, `pcl_pcd2vtk`, `pcl_vtk2pcd`, `pcl_obj2pcd`, `pcl_convert_pcd_ascii_binary`, `pcl_transform_point_cloud`, ...); the other 80 programs (`pcl_icp`, `pcl_voxel_grid`, the examples of Ubuntu's `pcl-tools`) are built and not shipped. `opt/pcl/bin` is on the `PATH` of the sourced prefix.
+**Left out** (no driver for them on macOS, or a vendor SDK): OpenNI and OpenNI2 (`OpenNIGrabber`, `OpenNI2Grabber`, the ONI file grabber, the `openni_camera` classes), libusb (`DinastGrabber`), Ensenso (`EnsensoGrabber`), DAVID SDK (`DavidSDKGrabber`), DepthSense (`DepthSenseGrabber`), RealSense and RealSense2 (`RealSenseGrabber`, `RealSense2Grabber`) and CUDA (`pcl::gpu`, `pcl::cuda`); their headers are not installed and the programs that use them are not built. Every other grabber is in:
+`PCDGrabber`, `ImageGrabber`, `HDLGrabber` and `VLPGrabber` (libpcap, the SDK's), `TimGrabber`, `RobotEyeGrabber`, `FotonicGrabber`. Nothing is detected from Homebrew: the configure log, the CMake cache and `otool -L` of every library were checked, and the smoke test asks `PCLConfig.cmake` where it finds Boost, Eigen, FLANN, Qhull, VTK, libpng and the OpenMP runtime.
+
+Patches (`addons/perception/deps/pcl/patches/`):
+
+| Patch | Why |
+|---|---|
+| `poisson4_dead_template_code` | the Poisson reconstruction's bundled sources have member functions that name members which do not exist (`center`, `offset`, `m_N`, `Rows()` ...); no call instantiates them, current Clang rejects them where they are defined. Rewritten to the members that exist |
+| `registration_feature_container_class_name` | `CorrespondenceRejectorFeatures::FeatureContainer` calls `getClassName()`, which is its outer class's: the error message names the class |
+| `pclconfig_macos` | `PCLConfig.cmake` for the user's build: finds the OpenMP runtime next to PCL (`opt/pcl_openmp`, see below); defines `QHULL::QHULL` and puts the library directory on the link path for whoever asks PCL for a few components, because `pcl_ros` (built against every component) names both in its link interface |
+
+**OpenMP.** Apple Clang compiles `#pragma omp` with `-Xpreprocessor -fopenmp` but ships neither `omp.h` nor a runtime, and Homebrew's `libomp` is not used here. PCL is built against the add-on's `libomp.dylib` (`opt/pcl_openmp`), and the patched
+`PCLConfig.cmake` finds it for the users of PCL: `find_package(PCL)` followed by `find_package(OpenMP COMPONENTS CXX)` (PCL does the second call itself) gives `OpenMP::OpenMP_CXX` with `-Xpreprocessor -fopenmp`, the include directory of `omp.h` and
+`opt/pcl_openmp/lib/libomp.dylib`; nothing is set by the user (the smoke test builds a package that calls `omp_get_max_threads()` and `pcl::NormalEstimationOMP`, in a path with a space, and reads the compile and link lines). **Gain**: `NormalEstimationOMP`, 400000 points, k = 20:
+1 thread 0.540 s, 10 threads 0.123 s, 4.38 times faster (the smoke test requires more than 1.3 on four or more cores).
+**Two OpenMP runtimes in one process abort.** PyTorch, scikit-learn and other pip packages bring a `libomp.dylib` of their own. When PCL's libraries (so `opt/pcl_openmp/lib/libomp.dylib`) and another copy under another path are loaded into one process, in either order, the process
+prints `OMP: Error #15: Initializing libomp.dylib, but found libomp.dylib already initialized.` and aborts (SIGABRT, exit status 134) as soon as the second runtime is loaded; the first one's parallel regions have run. Measured with a PCL-using library and a second library linked to a copy of
+the runtime under another path (the smoke test does both orders; `OMP_NUM_THREADS=1` does not help). This add-on does **not** set `KMP_DUPLICATE_LIB_OK`: LLVM calls it unsafe, and with it set the same two libraries ran but the process did not exit (observed once, killed after two minutes). What a user can do: keep the two worlds in separate processes (ROS nodes are processes of their own: a Python node that imports `torch` and a PCL node do not meet); in one process, make the other library use the add-on's `libomp.dylib` (build it against `opt/pcl_openmp`, or remove the pip package's own copy so that it finds this one), or the other way round: PCL's libraries are
+linked to the runtime (`libpcl_common` among them), so loading any of them is enough to start it, whether or not a class with `OMP` in its name is used. Setting `KMP_DUPLICATE_LIB_OK=TRUE` is the unsupported, user's own risk.
+
+**Building your own node** (a separate colcon workspace against the unpacked prefix, with a space in its path and without the add-on's build tree; `addons/perception/user_workspace/pcl_user` is the example the smoke test builds):
+`find_package(PCL REQUIRED COMPONENTS common io filters segmentation features search sample_consensus kdtree visualization)`, `find_package(pcl_conversions)`, `find_package(pcl_ros)`, `target_link_libraries(x ${PCL_LIBRARIES})` and
+`ament_target_dependencies(x pcl_conversions pcl_ros)`. `PCLConfig.cmake` finds the add-on's (or the core's) Boost, Eigen, FLANN, Qhull, VTK and OpenMP through `opt/<name>`, never Homebrew's (it needs `CMAKE_PREFIX_PATH` from the sourced prefix, as every package of the add-on).
+CMake 3.30 and later print policy warnings (CMP0167, CMP0144) from `PCLConfig.cmake` and its `FindFLANN.cmake`: they are PCL 1.14's own and harmless.
+
+**Licences.** `opt/pcl/share/licenses/pcl/` has PCL's BSD-3-Clause text and what PCL bundles: the openNURBS sources of the surface module (McNeel's terms: free use of the source, "AS IS", the full text in `opennurbs-readme.txt`; its bundled zlib and R-tree, "entirely free for all uses"), the Poisson reconstruction (Kazhdan and Bolitho, BSD-3-Clause),
+METSlib (the copy PCL relicensed as BSD-3-Clause; the upstream project is GPL-3.0 or EPL-1.0 and is **not** used), cJSON (MIT) and LZF (BSD-style); nothing GPL-only is built. VTK's directory has its own texts and those of the bundled libraries; the ones with a choice: FreeType (FTL or GPL-2.0, both texts ship, the FTL is meant), gl2ps
+(LGPL-2.0-or-later or the GL2PS licence) and Eigen (MPL-2.0: the `SOURCE` file says where the source is: the tarball of the build script). The LLVM runtime is Apache-2.0 with the LLVM exception (its ITT-notify sources are BSD-3-Clause or GPL-2.0-only, at the choice of the recipient: BSD). `THIRD_PARTY_LICENSES-perception.md` lists library, version and licence. This is a description of the files, not legal advice.
+
+**Perception and the other add-ons.** No file is in two archives (checked); each library two add-ons could need has a name of its own here (`opt/pcl_png`, `opt/pcl_boost`, `opt/pcl_openmp`; Nav2's libpng is `opt/png`). Perception can be removed first or last (`ros2-macos-addon remove perception`). Not in this add-on: other packages that need PCL (`octomap_server`, `pointcloud_to_laserscan`, sensor drivers such as velodyne).
+
+**Not tested**: the CI job (it cannot run here); X11/OSMesa/EGL rendering (not built); `pcl_viewer` and the interactive windows beyond `--gui` (a window opens for 8 seconds; the render test is off-screen); every grabber with hardware; the GPU and CUDA code; PCL's own unit tests (not built: `BUILD_global_tests=OFF`); Qt-based PCL apps; VTK's Python wrappers.
+
+Smoke checks (`addons/perception/smoke.sh`, 30 add-on checks and the core's 30): `ros2-macos-addon` and the packages; all libraries of the 19 modules and the apps library; no Homebrew, Xcode or build path in any library of the add-on; what `PCLConfig.cmake` finds; licence texts, `SOURCE` and `THIRD_PARTY_LICENSES-perception.md`;
+the user's package built and run (a `pcl_conversions` round trip of 100 known points and `pcl_ros::transformPointCloud`; RANSAC plane segmentation (400 inliers) with `ExtractIndices` (the 25 others), `VoxelGrid` and `KdTreeFLANN`; `NormalEstimationOMP` on a sphere; the compile and link lines); the `VoxelGrid` filter as a node and as a component in a container (a 10 x 10 x 10 grid in, 8 centroids out; another leaf size,
+one point) and the other components' registration; `pcd_to_pointcloud` and `pointcloud_to_pcd` with a small file; the programs (`pcl_pcd2ply`, `pcl_ply2pcd`, `pcl_convert_pcd_ascii_binary`, `pcl_pcd2vtk`); the OpenMP speed-up; the two-runtimes test in both orders; a `PCLVisualizer` rendering off-screen into an image whose pixels are counted (without a usable OpenGL, as on a virtual machine, it is a SKIP that says so, never a pass).
+Negative checks: the voxel test refuses a wrong expected count and a missing node, the rendering test refuses wrong colours. With `--gui`, `pcl_viewer` opens a window on a small cloud.
+
 
 ## Patches
 
@@ -577,6 +644,7 @@ and a failure prints the failing step and the end of the log; a check on empty i
 | `tf2_ros_buffer_cancel_timer` | `Buffer::cancel()` left the request's timeout armed (not macOS-specific) |
 | `addons/nav2/patches/…` | the Nav2 add-on's, in "The Nav2 add-on" above |
 | `addons/gazebo/patches/…` | the Gazebo add-on's, in "The Gazebo add-on" above |
+| `addons/perception/deps/{pcl,vtk}/patches/…` | the perception add-on's, in "The perception add-on" above |
 
 After editing sources in `ws/src`, `tools/export_patches.py` rewrites `patches/`.
 
