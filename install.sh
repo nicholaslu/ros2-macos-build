@@ -6,8 +6,10 @@
 #
 # Options:
 #   --distro <humble|jazzy|lyrical>     default: jazzy
-#   --variant <ros-base|desktop>        default: desktop (desktop-full is not available yet)
-#   --addon <name>                      also install an add-on (desktop only; repeatable), e.g. nav2
+#   --variant <ros-base|desktop|desktop-full>
+#                                       default: desktop; desktop-full = desktop + the perception and
+#                                       gazebo add-ons (a release that lacks one of them stops it)
+#   --addon <name>                      also install an add-on (not with ros-base; repeatable), e.g. nav2
 #   --release <YYYYMMDD[-N]>            a given release; default: the newest one of the distro
 #   --prefix <dir>                      default: ~/ros2/<distro>
 #   --python <python3.X>                the interpreter for the venv (default: searched, see below)
@@ -33,7 +35,7 @@ addons=()
 
 die() { echo "install.sh: error: $*" >&2; exit 1; }
 say() { echo "==> $*"; }
-usage() { sed -n '2,25p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^set -/p' "$0" 2>/dev/null | sed -e '$d' -e 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -60,11 +62,22 @@ case "$distro" in
   *) die "--distro must be humble, jazzy or lyrical" ;;
 esac
 case "$variant" in
-  ros-base|desktop) ;;
-  desktop-full) die "desktop-full (desktop + perception and simulation) is not available yet; see the README's roadmap" ;;
-  *) die "--variant must be ros-base or desktop" ;;
+  ros-base|desktop|desktop-full) ;;
+  *) die "--variant must be ros-base, desktop or desktop-full" ;;
 esac
-if [ ${#addons[@]} -gt 0 ] && [ "$variant" != desktop ]; then die "add-ons are built on desktop: use --variant desktop"; fi
+if [ ${#addons[@]} -gt 0 ] && [ "$variant" = ros-base ]; then die "add-ons are built on desktop: use --variant desktop or desktop-full"; fi
+# What the user asked for, each add-on once (the marker and the upgrade command say this); the
+# add-ons to unpack are these plus the ones desktop-full stands for.
+chosen=()
+for a in ${addons[@]+"${addons[@]}"}; do
+  case " ${chosen[*]:-} " in *" $a "*) ;; *) chosen+=("$a") ;; esac
+done
+addons=(${chosen[@]+"${chosen[@]}"})
+wanted=()
+[ "$variant" != desktop-full ] || wanted=(perception gazebo)
+for a in ${addons[@]+"${addons[@]}"}; do
+  case " ${wanted[*]:-} " in *" $a "*) ;; *) wanted+=("$a") ;; esac
+done
 prefix="${prefix:-$HOME/ros2/$distro}"
 case "$prefix" in /*) ;; *) prefix="$PWD/$prefix" ;; esac
 prefix="${prefix%/}"
@@ -175,12 +188,11 @@ say "release $tag ($variant${addons[*]:+ + ${addons[*]}})"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ros2-macos-install.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-if [ "$variant" = ros-base ]; then core_base="ros2-$distro-ros-base-$release-macos-arm64"
-else core_base="ros2-$distro-$release-macos-arm64"; fi
-# Archive and checksum file of each part: the core's sums are SHA256SUMS.txt; an add-on's
-# SHA256SUMS-<addon>-<release>.txt.
-parts=("$core_base|SHA256SUMS.txt")
-for a in ${addons[@]+"${addons[@]}"}; do
+# Archive and checksum file of each part: the desktop core's sums are SHA256SUMS.txt, the ros-base
+# core's SHA256SUMS-ros-base-<release>.txt and an add-on's SHA256SUMS-<addon>-<release>.txt.
+if [ "$variant" = ros-base ]; then parts=("ros2-$distro-ros-base-$release-macos-arm64|SHA256SUMS-ros-base-$release.txt")
+else parts=("ros2-$distro-$release-macos-arm64|SHA256SUMS.txt"); fi
+for a in ${wanted[@]+"${wanted[@]}"}; do
   parts+=("ros2-$distro-$a-$release-macos-arm64|SHA256SUMS-$a-$release.txt")
 done
 
@@ -192,12 +204,25 @@ get() {   # get <asset> -> path in $work (from --from-dir or the release)
     fetch "https://github.com/$REPO/releases/download/$tag/$1" "$work/$1" || return 1
   fi
 }
-archives=()
+# First all checksum files (small), so that a release without a part stops before the big download.
+names=() sumfiles=()
 for p in "${parts[@]}"; do
   base="${p%|*}" sums="${p#*|}"
-  get "$sums" || die "no $sums in $tag"
+  if ! get "$sums"; then
+    if [ "$variant" = desktop-full ]; then
+      die "no $sums in $tag: this release lacks an add-on that desktop-full needs (perception and gazebo; today only Jazzy has them). Use --variant desktop"
+    fi
+    die "no $sums in $tag"
+  fi
   name="$(awk -v b="$base" '{ f = $2; sub(/^\*/, "", f) } f ~ "^" b "\\.tar\\." { print f; exit }' "$work/$sums")"
   [ -n "$name" ] || die "$sums of $tag lists no $base archive (is '$base' published for this release?)"
+  names+=("$name") sumfiles+=("$sums")
+done
+archives=()
+i=0
+while [ $i -lt ${#names[@]} ]; do
+  name="${names[$i]}" sums="${sumfiles[$i]}"
+  i=$((i + 1))
   say "downloading $name"
   get "$name" || die "could not download $name"
   want="$(awk -v n="$name" '{ f = $2; sub(/^\*/, "", f) } f == n { print $1 }' "$work/$sums")"
@@ -282,7 +307,7 @@ else
   r="$(req ros2_macos/requirements-runtime.txt requirements-runtime.txt)" || die "no Python requirements for $tag"
 fi
 reqs=(-r "$r")
-for a in ${addons[@]+"${addons[@]}"}; do
+for a in ${wanted[@]+"${wanted[@]}"}; do
   if r="$(req "ros2_macos_addons/$a.requirements.txt" "addons/$a/requirements.txt")"; then reqs+=(-r "$r"); fi
 done
 if [ "$dev_tools" = 1 ]; then
@@ -311,9 +336,18 @@ rm -rf "${prefix:?}.old"
 trap 'rm -rf "$work"' EXIT
 
 q() { printf '%q' "$1"; }
+licence_note=""
+case " ${wanted[*]:-} " in
+  *" gazebo "*) licence_note="
+Licence note: the gazebo add-on contains Qt Charts, which is GPL-3.0-only (no LGPL option; the
+rest of it is under its own licences). Gazebo's GUI loads it only for its plotting panels. What it
+is and how to remove it: $(q "$prefix/opt/qt5/share/licenses/qtcharts/NOTE")
+" ;;
+esac
 cat <<EOF
 
 ROS 2 $distro ($variant${addons[*]:+ + ${addons[*]}}, $tag) is installed in $prefix.
+$licence_note
 
 Use it in a shell:
     source $(q "$prefix/activate")
