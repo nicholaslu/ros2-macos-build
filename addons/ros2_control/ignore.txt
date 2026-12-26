@@ -1,0 +1,14 @@
+# Packages of the repositories in addon.repos that are not built.
+# ros2_control's test-only packages:
+ros-controls/ros2_control/hardware_interface_testing
+ros-controls/ros2_control/ros2_control_test_assets
+# generate_parameter_library's examples:
+ros-tooling/generate_parameter_library/* except generate_parameter_library generate_parameter_library_py parameter_traits
+# Of ros2_controllers' packages (Ubuntu's `ros-jazzy-ros2-controllers` metapackage depends on 27 of them, all built here):
+# not released for jazzy (not in the metapackage, no Ubuntu package); needs an interface of a later ros2_control:
+ros-controls/ros2_controllers/motion_primitives_controllers
+# a PyQt GUI that needs `rospkg` (python3-rospkg), not part of the metapackage (its own Ubuntu package):
+ros-controls/ros2_controllers/rqt_joint_trajectory_controller
+# kinematics_interface's Pinocchio plugin (admittance_controller needs only the KDL one, which the core's KDL serves): Pinocchio and its
+# dependencies (Coal, ...) are heavy libraries nothing in this add-on needs:
+ros-controls/kinematics_interface/kinematics_interface_pinocchio

@@ -9,5 +9,3 @@ geographiclib
 tbb
 ceres
 ompl
-fmt
-expected

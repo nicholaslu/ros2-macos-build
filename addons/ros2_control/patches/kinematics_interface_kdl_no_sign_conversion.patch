@@ -1,0 +1,16 @@
+diff --git a/src/ros-controls/kinematics_interface/kinematics_interface_kdl/CMakeLists.txt b/src/ros-controls/kinematics_interface/kinematics_interface_kdl/CMakeLists.txt
+index 53e989d..142d08f 100644
+--- a/src/ros-controls/kinematics_interface/kinematics_interface_kdl/CMakeLists.txt
++++ b/src/ros-controls/kinematics_interface/kinematics_interface_kdl/CMakeLists.txt
+@@ -3,6 +3,11 @@ project(kinematics_interface_kdl LANGUAGES CXX)
+ 
+ find_package(ros2_control_cmake REQUIRED)
+ set_compiler_options()
++if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
++  # ros2_control_cmake's -Werror=conversion is GCC's: Clang's -Wconversion also covers -Wsign-conversion, which Eigen's
++  # own headers (a normal include directory here, /usr/include on Ubuntu) trigger by the hundred.
++  add_compile_options(-Wno-sign-conversion)
++endif()
+ export_windows_symbols()
+ 
+ set(THIS_PACKAGE_INCLUDE_DEPENDS

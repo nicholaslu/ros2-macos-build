@@ -1,9 +1,20 @@
 diff --git a/src/pal-robotics/backward_ros/cmake/BackwardConfigAment.cmake b/src/pal-robotics/backward_ros/cmake/BackwardConfigAment.cmake
-index 273a51a..db6ae91 100644
+index 273a51a..0bca687 100644
 --- a/src/pal-robotics/backward_ros/cmake/BackwardConfigAment.cmake
 +++ b/src/pal-robotics/backward_ros/cmake/BackwardConfigAment.cmake
-@@ -24,5 +24,13 @@ foreach(lib ${backward_ros_forced_LIBRARIES})
-         set(backward_ros_full_path_LIBRARIES "${backward_ros_full_path_LIBRARIES} ${lib}")
+@@ -18,11 +18,22 @@ foreach(lib ${backward_ros_forced_LIBRARIES})
+             message("${lib} not found")
+         else()
+             message("${backward_ros_lib_path} found")
+-            set(backward_ros_full_path_LIBRARIES "${backward_ros_full_path_LIBRARIES} ${backward_ros_lib_path}")
++            # a space in the path (a prefix such as "/opt/ros 2/...") would split the flag in two
++            string(REPLACE " " "\\ " backward_ros_lib_quoted "${backward_ros_lib_path}")
++            set(backward_ros_full_path_LIBRARIES "${backward_ros_full_path_LIBRARIES} ${backward_ros_lib_quoted}")
+         endif()
+     else()
+-        set(backward_ros_full_path_LIBRARIES "${backward_ros_full_path_LIBRARIES} ${lib}")
++        string(REPLACE " " "\\ " backward_ros_lib_quoted "${lib}")
++        set(backward_ros_full_path_LIBRARIES "${backward_ros_full_path_LIBRARIES} ${backward_ros_lib_quoted}")
      endif()
  endforeach()
 -SET(CMAKE_EXE_LINKER_FLAGS "-Wl,--no-as-needed ${backward_ros_full_path_LIBRARIES} -Wl,--as-needed ${CMAKE_EXE_LINKER_FLAGS}")

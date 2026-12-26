@@ -1,0 +1,5 @@
+# Python packages the ros2_control add-on needs at run time, on top of requirements-runtime.txt
+# (the smoke test installs both into its fresh venv).
+# controller_manager's spawner and ros2controlcli (view_controller_chains, which runs `dot` of the core)
+filelock==4.5.3
+graphviz==0.21

@@ -291,7 +291,8 @@ prefix and installed **into** it, like `apt install ros-jazzy-navigation2` adds 
 
 | Add-on | Archive | Contents |
 |---|---|---|
-| `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.xz` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, ros2_control and its controllers, joint_state_publisher, the TurtleBot 3/4 robot descriptions; see "The Nav2 add-on" |
+| `ros2_control` | `ros2-jazzy-ros2_control-<release>-macos-arm64.tar.xz` | ros2_control (controller_manager, hardware_interface with `mock_components`, ...) and the controllers of Ubuntu's `ros-jazzy-ros2-controllers` (27 packages), joint_state_publisher; required by `nav2`; see "The ros2_control add-on" |
+| `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.xz` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, the TurtleBot 3/4 robot descriptions; **requires `ros2_control`**; see "The Nav2 add-on" |
 | `gazebo` | `ros2-jazzy-gazebo-<release>-macos-arm64.tar.xz` | Gazebo Harmonic (the `gz_*_vendor` packages: Gazebo Sim with DART and Bullet physics, Ogre-next rendering on Metal, the Qt Quick GUI), `ros_gz` (`ros_gz_sim`, `ros_gz_bridge`, `ros_gz_image`, `ros_gz_interfaces`) and its message packages; see "The Gazebo add-on" |
 | `perception` | `ros2-jazzy-perception-<release>-macos-arm64.tar.xz` | PCL 1.14 (every module of Ubuntu's `libpcl-dev`, shared) with VTK 9.1 (Cocoa/OpenGL, Qt 5 support), OpenMP (LLVM's runtime), FLANN and Qhull, and `perception_pcl` 2.6.6 (`pcl_conversions`, `pcl_ros`) with `pcl_msgs`; see "The perception add-on" |
 
@@ -319,18 +320,29 @@ Also install the add-on's Python packages into the venv; the archive carries the
 ~/ros2-venv/bin/pip install -r <prefix>/share/ros2_macos_addons/nav2.requirements.txt
 ```
 
-An add-on that needs none beyond the core's (`gazebo`, `perception`) ships a list without packages.
+An add-on that needs none beyond the core's (`gazebo`, `perception`) ships a list without packages. An add-on that requires another one
+(below) needs that one's list as well: `install.sh` does all of it.
 
 **What the rules are**, and where they are enforced:
 
 - *An add-on only adds files.* `tools/package_addon.py` compares every path of the overlay and
   of its third-party prefixes with the core archive's file list and fails on a collision; it also
   hashes every core file before and after, so no step can have touched one. Libraries both the
-  core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`. **Add-ons are independent of each other**: each can be unpacked
-  and removed alone, in any order, and the files of two add-ons never overlap (`ros2-macos-addon remove` deletes the
-  manifest's files and nothing else). A library two add-ons need but the core does not has a name of its own in each:
-  Nav2's `opt/zeromq` and `opt/fmt`, Gazebo's `opt/gz_zeromq` and `opt/gz_fmt`, and the perception add-on's `opt/pcl_png` (libpng; Nav2 has `opt/png`) and `opt/pcl_boost` (Boost.Iostreams, which the core's Boost lacks), `opt/pcl_openmp` (same versions, separate files, each with its
-  own `*_macos_dep` pseudo-package and licence texts). There is no add-on that another one depends on.
+  core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`. **Add-ons are independent of each other, with one exception: an add-on
+  can say that it requires another** (`addons/<name>/requires.txt`; `nav2` requires `ros2_control`, the others require none). Two add-ons that do not
+  require each other can be unpacked and removed alone, in any order, and the files of two add-ons never overlap (`ros2-macos-addon remove` deletes the
+  manifest's files and nothing else). A library two add-ons need but the core does not has a name of its own in each (unless one requires the other, which
+  then provides it):
+  Gazebo's `opt/gz_zeromq` and `opt/gz_fmt` (Nav2's own is `opt/zeromq`; the `opt/fmt` of ros2_control is not shared with Gazebo), and the perception add-on's `opt/pcl_png` (libpng; Nav2 has `opt/png`) and `opt/pcl_boost` (Boost.Iostreams, which the core's Boost lacks), `opt/pcl_openmp` (same versions, separate files, each with its
+  own `*_macos_dep` pseudo-package and licence texts).
+- *An add-on may require another one.* `addons/<name>/requires.txt` lists the add-ons (one name per line; one level is what exists today, a chain works, a cycle
+  or an unknown name fails with the names in the message: `tools/addon.py requires <name>`). The required add-on's archive is unpacked into the scratch core
+  before the dependent one is built (`ci/addon-core.sh <core archive> <addon>`) and `tools/package_addon.py --require <name>=<archive>` treats its files as it treats
+  the core's: never overwritten (a path in both archives is a collision that fails the packaging), hashed before and after, its libraries found there and not listed in the
+  new add-on's manifest. The new add-on's `<name>.core` records `requires=<name>` and `requires_<name>_files_sha256=` (the hash of that add-on's manifest, as the core is
+  recorded by its file list). `ros2-macos-addon list` and `check` say when a required add-on is missing or is not the one this one was built against; `remove <name>` refuses (and
+  changes nothing) while an installed add-on requires it, and names that add-on; sourcing `setup.bash` warns for either. `install.sh --addon nav2` brings `ros2_control` by itself
+  (said in its output, not recorded as your choice). *Not* affected: the core's files and `core.info`, `ros2-macos-addon`'s other rules, and the rule that add-ons only add files.
   Files an add-on needs *inside* a prefix of the core (Gazebo's Qt Quick modules: new files under the core's `opt/qt5`)
   are new files there like any other: a path the core has is still a collision.
 - *Everything is relative to one prefix.* The add-on's Mach-O files get `@loader_path` rpaths
@@ -348,49 +360,76 @@ An add-on that needs none beyond the core's (`gazebo`, `perception`) ships a lis
   with a space in it, in a fresh venv (`tools/smoke_test.sh --addon nav2` runs the core's
   checks, then `addons/nav2/smoke.sh`, in the same sandbox).
 
-**Making an add-on** (MoveIt next): `addons/<name>/` holds `addon.repos` (sources; entries marked
+**Making an add-on**: `addons/<name>/` holds `addon.repos` (sources; entries marked
 `# release-bot: follow-apt` follow Ubuntu's apt through the release bot), `deps.txt` and
 `deps/<lib>/build.sh` (third-party libraries, built against the unpacked core by
 `addons/build_deps.sh`), `patches/`, `ignore.txt` (packages not built), `colcon.meta`,
-`requirements.txt`, `requirements-build.txt` (build tools run from the build venv, pinned: `addons/build_deps.sh` and
-`addons/build.sh` install it), `pre_build.sh` (optional: run by `addons/build.sh` with the unpacked core before the colcon build, for what a prefix names next to itself in the archive's layout and `.deps/` does not have) and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml`.
+`requirements.txt`, `requires.txt` (the add-ons it requires), `requirements-build.txt` (build tools run from the build venv, pinned: `addons/build_deps.sh` and
+`addons/build.sh` install it, the latter also those of the add-ons it requires), `pre_build.sh` (optional: run by `addons/build.sh` with the unpacked core before the colcon build, for what a prefix names next to itself in the archive's layout and `.deps/` does not have) and `smoke.sh`; plus a job like `addon-nav2` in `.github/workflows/build.yml` (an add-on that requires another one `needs:` its job and downloads its artifact).
 A dependency prefix may carry `share/macos_dep.dsv` (lines `prepend-non-duplicate-if-exists;GDAL_DATA;share/gdal`: an
 environment variable and a path inside the prefix; the packager makes them the prefix's colcon hook, relative to the
 install prefix) and a `.merge-into-core` marker (a path such as `opt/qt5`: its files are added to that prefix of the core,
 for the workspace build by `addons/build.sh` and in the archive by `tools/package_addon.py`, instead of an `opt/<name>` of
 their own). Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `tools/addon.py` and `ci/addon-*.sh`.
 
+### The ros2_control add-on
+
+ros2_control and the controllers of Ubuntu's `ros-jazzy-ros2-controllers` 4.43.1. It was part of the Nav2 add-on; it is its own archive now because other stacks (MoveIt, next) need the same
+packages, and so that a user of Nav2 and a user of the controllers alone do not get each other's files. **`nav2` requires it** (`addons/<name>/requires.txt`).
+
+`addons/ros2_control/addon.repos` pins what Ubuntu's apt has for jazzy (`# release-bot: follow-apt`, 14 repositories): **ros2_control** 4.50.0
+(controller_manager, controller_interface, hardware_interface with `mock_components`, controller_manager_msgs, joint_limits, transmission_interface,
+ros2controlcli, rqt_controller_manager), **ros2_controllers** 4.43.1, and what they need: realtime_tools, control_msgs 5.11.0, control_toolbox 4.11.1,
+generate_parameter_library (with parameter_traits), rsl 1.3.0, pal_statistics 2.8.2, cpp_polyfills 1.3.2 (tl_expected, tcb_span), ros2_control_cmake 0.4.0,
+backward_ros 1.0.8, joint_state_publisher and joint_state_publisher_gui 2.4.3 (the GUI works with PySide2), and, new with this add-on, kinematics_interface 1.7.3
+(`admittance_controller`) and ackermann_msgs 2.0.2 (`tricycle_controller`). 55 ROS packages, 4394 files, archive 4.0 MB. The versions are the ones the
+Nav2 add-on had (`realtime_tools` 3.14.1 and `generate_parameter_library` 0.7.7; apt has moved on to 3.15.0 and 0.7.8: the release bot bumps them with the next run).
+
+**Every package the `ros-jazzy-ros2-controllers` metapackage depends on is built** (28: `ackermann_steering_controller`, `admittance_controller`, `battery_state_broadcaster`, `bicycle_steering_controller`, `chained_filter_controller`, `diff_drive_controller`, `effort_controllers`, `force_torque_sensor_broadcaster`, `forward_command_controller`, `gpio_controllers`, `gps_sensor_broadcaster`, `gripper_controllers`, `imu_sensor_broadcaster`, `joint_state_broadcaster`, `joint_trajectory_controller`, `magnetometer_broadcaster`, `mecanum_drive_controller`, `omni_wheel_drive_controller`, `parallel_gripper_controller`, `pid_controller`, `pose_broadcaster`, `position_controllers`, `range_sensor_broadcaster`, `state_interfaces_broadcaster`, `steering_controllers_library`, `tricycle_controller`, `tricycle_steering_controller`, `velocity_controllers`; `ros2_controllers_test_nodes`, which the metapackage does not name, is built too). Not built (`addons/ros2_control/ignore.txt`): `kinematics_interface_pinocchio` (needs Pinocchio and its dependencies, heavy libraries nothing else here uses), `motion_primitives_controllers` (not in the
+metapackage, not released for jazzy) and `rqt_joint_trajectory_controller` (needs `rospkg`; not in the metapackage); ros2_control's test packages.
+Python packages for running it: `addons/ros2_control/requirements.txt` (`filelock`, `graphviz`); building it needs `addons/ros2_control/requirements-build.txt`
+(`jinja2` and `typeguard`: generate_parameter_library's generator runs while compiling, also in workspaces of your own that use it).
+
+Third-party libraries (`addons/ros2_control/deps/`): {fmt} 9.1.0 (`opt/fmt`; controller_interface, controller_manager, hardware_interface, control_toolbox) and tl::expected 1.1.0 (`opt/expected`; RSL and control_toolbox, as the CMake package
+`tl-expected` which Ubuntu's libexpected-dev provides), both MIT/CC0, a few seconds each. Boost and Eigen are the core's.
+
+ros2_control on macOS: realtime_tools already has macOS code paths in jazzy (`SCHED_FIFO` through `pthread_setschedparam`, which works
+unprivileged here: "Successful set up FIFO RT scheduling policy with priority 50"; memory locking and CPU affinity are reported as unsupported
+and the controller manager goes on), so nothing needed patching for it. Patches (`addons/ros2_control/patches/`):
+
+| Patch | Why |
+|---|---|
+| `backward_ros_apple_linker` | backward_ros's CMake hook put `-Wl,--no-as-needed ... -Wl,--as-needed` into every executable of every package that finds it; Apple's linker rejects those (even CMake's FindThreads check in `nav2_route`). **It also put the library paths in unquoted**: with the library in a core prefix whose path has a space (which this repository's smoke tests use), `find_package(Threads)` of any package that finds backward_ros failed. Spaces are escaped now (so a user's workspace on such a prefix works as well) |
+| `pal_statistics_find_boost_on_apple` | `pal_statistics`' public headers include Boost (`boost/bimap.hpp`, `boost/lockfree/queue.hpp`); its CMakeLists finds Boost on Windows only and relies on `/usr/include` elsewhere. Found through CMake on macOS too (the prefix's `opt/boost`) |
+| `kinematics_interface_kdl_no_sign_conversion` | `-Werror` with `-Wconversion` (which includes `-Wsign-conversion` on Apple Clang, not on GCC) stopped `kinematics_interface_kdl` on an `int`/`size_t` comparison; the flag is not passed for it |
+
+Smoke checks (`addons/ros2_control/smoke.sh`): the add-on and its packages; every controller plugin of the 26 packages is registered with pluginlib and its library loads; `controller_manager` with mock hardware
+(a URDF with `mock_components/GenericSystem`) loads and activates `joint_state_broadcaster` and `diff_drive_controller`, a stamped `cmd_vel` makes `/joint_states` move; a mock two-joint arm with
+`joint_trajectory_controller` follows a `FollowJointTrajectory` goal and ends at it; `rqt_controller_manager` loads under PySide2; `joint_state_publisher_gui` starts under PySide2.
+Results: see the end of this section.
+
 ### The Nav2 add-on
 
-`addons/nav2/addon.repos` pins what Ubuntu's apt has for jazzy (the release bot follows it, 20 repositories):
+`addons/nav2/addon.repos` pins what Ubuntu's apt has for jazzy (the release bot follows it, 8 repositories):
 
 - **Nav2**: navigation2 1.3.14 (every package but `nav2_system_tests`), BehaviorTree.CPP 4.11.0, bond_core 4.2.0 (bond, bondcpp,
   bondpy, smclib), robot_localization 3.8.4, slam_toolbox 2.8.5 (with karto_sdk), geographic_msgs 1.0.6, backward_ros 1.0.8,
   tf_transformations 1.1.1.
-- **ros2_control** 4.50.0 (controller_manager, controller_interface, hardware_interface with `mock_components`, controller_manager_msgs,
-  joint_limits, transmission_interface, ros2controlcli, rqt_controller_manager, ros2_control), of ros2_controllers 4.43.1 the two
-  packages `nav2_bringup` names (`diff_drive_controller`, `joint_state_broadcaster`), and what they need: realtime_tools 3.14.1,
-  control_msgs 5.11.0, control_toolbox 4.11.1, generate_parameter_library 0.7.7 (with parameter_traits), rsl 1.3.0, pal_statistics 2.8.2,
-  cpp_polyfills 1.3.2 (tl_expected, tcb_span), ros2_control_cmake 0.4.0.
+- **ros2_control**, `diff_drive_controller` and `joint_state_broadcaster` (what `nav2_bringup` names): the `ros2_control` add-on's (see "The ros2_control add-on"); Nav2 **requires** it and is built on it.
 - **Robot descriptions and tools**: joint_state_publisher and joint_state_publisher_gui 2.4.3 (the GUI works with PySide2),
   nav2_minimal_tb4_description and nav2_minimal_tb3_sim 1.0.1.
 
-82 ROS packages (and 12 `*_macos_dep` pseudo-packages for the libraries below), 9998 files, 271 MB unpacked, archive 24.8 MB (17.9 MB before ros2_control and the descriptions; the core's 91 MB is unchanged) (`ros2-macos-addon list` shows `Nav2 1.3.14`). It needs the Python packages of `addons/nav2/requirements.txt`
-(`transforms3d`, `filelock`, `graphviz`) in the venv next to `requirements-runtime.txt`; *building* it needs `jinja2` and `typeguard`
-(`addons/nav2/requirements-build.txt`, installed by `addons/build.sh`; generate_parameter_library's generator, also for
+56 ROS packages (and 10 `*_macos_dep` pseudo-packages for the libraries below), 6845 files, archive 18.8 MB (it was 24.8 MB with ros2_control inside, which is now its own 4.0 MB archive; the core's is unchanged) (`ros2-macos-addon list` shows `Nav2 1.3.14`). It needs the Python packages of `addons/nav2/requirements.txt`
+(`transforms3d`) in the venv; `filelock` and `graphviz` are the ros2_control add-on's next to `requirements-runtime.txt`; *building* it needs the build requirements of `ros2_control` too (`jinja2` and `typeguard` for generate_parameter_library's generator, also for
 workspaces of your own that use it).
 
 Left out: `nav2_system_tests`; `nav2_minimal_tb4_sim` and the Gazebo half of the TurtleBot 3 package (`nav2_minimal_tb3_sim` is installed for its URDF and
 meshes; its Gazebo launch files need `ros_gz`, which is the Gazebo add-on's); `ros_gz_*` and `sdformat_urdf` (hardware_interface exec-depends on it for SDF
-robot descriptions; it pulls sdformat and Gazebo): the Gazebo add-on's; the other 30 packages of ros2_controllers; ros2_control's test packages; `geodesy` (needs pyproj;
+robot descriptions; it pulls sdformat and Gazebo): the Gazebo add-on's; ros2_control's test packages; `geodesy` (needs pyproj;
 `robot_localization` needs only `geographic_msgs`). Of `nav2_bringup`'s launch files `bringup_launch.py`, `localization_launch.py`, `navigation_launch.py`,
 `slam_launch.py`, `rviz_launch.py`, **`tb3_loopback_simulation.launch.py` and `tb4_loopback_simulation.launch.py`** (a whole simulated robot without
 Gazebo; publish an initial pose, as RViz's "2D Pose Estimate" does) work; `tb3_simulation_launch.py`, `tb4_simulation_launch.py`,
 `cloned_multi_tb3_simulation_launch.py` and `unique_multi_tb3_simulation_launch.py` need `ros_gz`, which the Gazebo add-on has (Nav2 does not depend on it, and it does not depend on Nav2; running these launch files with both is **not tested**).
-
-ros2_control on macOS: realtime_tools already has macOS code paths in jazzy (`SCHED_FIFO` through `pthread_setschedparam`, which works
-unprivileged here: "Successful set up FIFO RT scheduling policy with priority 50"; memory locking and CPU affinity are reported as unsupported
-and the controller manager goes on), so nothing needed patching for it.
 
 Third-party libraries, from source into `.deps/<name>` (`addons/nav2/deps/<name>/build.sh`) and shipped as `opt/<name>`,
 Ubuntu 24.04's versions unless noted. Build times: 10 cores, against the unpacked core.
@@ -406,14 +445,12 @@ Ubuntu 24.04's versions unless noted. Build times: 10 cores, against the unpacke
 | GeographicLib | 2.3 | 2.5 MB | 5 s | `robot_localization` |
 | oneTBB | 2021.11.0 | 2.2 MB | 4 s | karto_sdk / `slam_toolbox`; not on the task's list |
 | Ceres Solver | 2.2.0 | 9.1 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; sparse algebra from Apple's Accelerate (`ACCELERATE_SPARSE`) and Eigen (`EIGEN_SPARSE`), LAPACK from Accelerate, miniglog instead of glog+gflags. **No SuiteSparse**: its CHOLMOD supernodal code is GPL and nothing GPL is shipped |
-| OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2); MoveIt reuses it |
-| {fmt} | 9.1.0 | 0.4 MB | 3 s | ros2_control (controller_interface, controller_manager, hardware_interface), control_toolbox |
-| tl::expected | 1.1.0 | 0.1 MB | 1 s | RSL and control_toolbox, as the CMake package `tl-expected` (what Ubuntu's libexpected-dev provides; the ROS `tl_expected` of cpp_polyfills is a separate copy) |
+| OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2). |
 
 Boost (1.83.0) and Eigen are the core's (`opt/boost`, `opt/eigen`): OMPL, `slam_toolbox` and `robot_localization` link
 the core's `libboost_*.dylib`. The SDK's sqlite, zlib and libuuid (`uuid_generate_random` is in libSystem) are used as they are.
 
-Patches (`addons/nav2/patches/`; the first five come from the user's macOS/iOS tree, checked against jazzy's sources):
+Patches (`addons/nav2/patches/`; `backward_ros_apple_linker` and `pal_statistics_find_boost_on_apple` are the ros2_control add-on's now; the first four come from the user's macOS/iOS tree, checked against jazzy's sources):
 
 | Patch | Why |
 |---|---|
@@ -421,20 +458,18 @@ Patches (`addons/nav2/patches/`; the first five come from the user's macOS/iOS t
 | `nav2_werror_gcc_only` | `nav2_package()` and `nav2_rviz_plugins` compile with `-Werror -Wextra`; Apple Clang warns about more (unused parameters in `nav2_smac_planner`, an override not marked `override` in RViz's headers). `-Werror` with GCC only, as Nav2 is developed |
 | `nav2_route_template_keyword` | `node->template create_client<SrvT>`: Clang requires `template` on a call through a dependent type |
 | `nav2_rviz_plugins_undefined_methods` | `CostmapCostTool::updateAutoDeactivate()` and `DockingPanel::onStartup()` were declared and one connected, never defined; a Linux shared library leaves that to run time, a Mac one does not link. Defined empty, which is what they did |
-| `backward_ros_apple_linker` | backward_ros's CMake hook put `-Wl,--no-as-needed ... -Wl,--as-needed` into every executable of every package that finds it; Apple's linker rejects those (even CMake's FindThreads check in `nav2_route`) |
 | `nav2_behavior_tree_template_keyword` | the same `template` keyword, for `blackboard->template set<std::chrono::milliseconds>(...)` in `bt_action_server_impl.hpp` (jazzy only; the iOS tree is a newer snapshot) |
 | `nav2_mppi_controller_apple_clang` | `CMAKE_CXX_COMPILER_ID STREQUAL "Clang"` is false for Apple's Clang (`AppleClang`), so GCC's `-fconcepts` was passed to it |
 | `nav2_smac_planner_unused_omp_header` | `a_star.cpp` includes `<omp.h>` and uses nothing from it; Apple Clang has no OpenMP, and a libomp is not worth shipping for an unused include |
 | `slam_toolbox_no_suitesparse`, `nav2_constrained_smoother_no_suitesparse` | `find_package(Ceres COMPONENTS SuiteSparse)`, `find_package(CHOLMOD)` and `find_package(CSparse)` (neither CHOLMOD nor CXSparse is used directly): this add-on ships no SuiteSparse, because CHOLMOD's supernodal code is GPL. Ceres still finds a sparse library (Accelerate or Eigen) |
 | `slam_toolbox_ceres_sparse_library` | `ceres_solver.cpp` hard-coded `SUITE_SPARSE` and `dynamic_sparsity = true`. Now: SuiteSparse if this Ceres has it (`IsSparseLinearAlgebraLibraryTypeAvailable`, so Linux behaves as upstream), else **`EIGEN_SPARSE` with dynamic sparsity**. On Cartographer's public 2D backpack bag (`addons/nav2/bench/`) the 16 loop-closure solves took 3.7 ms on average with that, 5.0 ms with `ACCELERATE_SPARSE` (which Ceres cannot combine with dynamic sparsity), and both draw the same floor plan. New parameters `ceres_sparse_library` (`AUTO`, `SUITE_SPARSE`, `EIGEN_SPARSE`, `ACCELERATE_SPARSE`) and `ceres_dynamic_sparsity` (`AUTO`, `true`, `false`) override it |
-| `pal_statistics_find_boost_on_apple` | `pal_statistics`' public headers include Boost (`boost/bimap.hpp`, `boost/lockfree/queue.hpp`); its CMakeLists finds Boost on Windows only and relies on `/usr/include` elsewhere. Found through CMake on macOS too (the prefix's `opt/boost`) |
 | `nav2_mppi_controller_savitzky_golay_sum` | **MPPI threw `std::bad_alloc` on its first control computation**: `xt::sum(data * filter, {0}, immediate)` of a 1-D array fails with `std::bad_array_new_length` under xtensor 0.25.0 and libc++ (with and without xsimd; a negative size reaches `posix_memalign`), where it works with libstdc++. Summing over all axes is the same thing for a 1-D array. Found by the TB4 loopback goal; the planners and the lifecycle bring-up never call the controller |
 | `nav2_bringup_quote_xacro_path` | `Command(['xacro', ' ', path])` splits the command at spaces: a prefix in a path with a space (this smoke test's) made `tb4_loopback_simulation.launch.py` fail with "expected exactly one input file". The path is quoted (also in `tb4_simulation_launch.py`) |
 | `slam_toolbox_no_pkgconfig_g2o` | `find_package(PkgConfig REQUIRED)` and `find_package(G2O REQUIRED)`, neither used (there is no `pkg-config` on macOS, and no g2o on Ubuntu's dependency list either) |
 
 Licences. Every `opt/<name>` of the add-on carries its texts in `opt/<name>/share/licenses/<name>/` (the core's Boost in
 `opt/boost/share/licenses/boost/`); `tools/package_addon.py` fails on one without, and the smoke test checks it:
-Boost BSL-1.0; {fmt} MIT; tl::expected CC0-1.0; libpng (libpng licence v2); GraphicsMagick (its `Copyright.txt`: MIT-like); libzmq MPL-2.0 and cppzmq MIT; xtl, xsimd, xtensor BSD-3-Clause;
+Boost BSL-1.0; libpng (libpng licence v2); GraphicsMagick (its `Copyright.txt`: MIT-like); libzmq MPL-2.0 and cppzmq MIT; xtl, xsimd, xtensor BSD-3-Clause;
 nanoflann BSD-2/3-style; nlohmann/json MIT; GeographicLib MIT; oneTBB Apache-2.0; Ceres BSD-3-Clause; OMPL BSD-3-Clause. No GPL code: no SuiteSparse (the smoke test
 checks that no library of the add-on is, or links, CHOLMOD, SPQR, CXSparse or UMFPACK). The ROS packages (their `package.xml` `<license>` tags) are Apache-2.0 (49), BSD-3-Clause/BSD (26), MIT (5), BSL-1.0 (`tcb_span`), CC0-1.0 (`tl_expected`), MPL-1.1 (`smclib`), and LGPL (`slam_toolbox`, `nav2_amcl`).
 
@@ -463,7 +498,7 @@ by its lifecycle manager over a static map, static TF and a fake `/odom`, then `
 /compute_path_to_pose` with NavFn, SmacPlannerHybrid (OMPL) and SmacPlanner2D, and `/smooth_path` with the Ceres-based
 constrained smoother; `robot_localization`'s EKF fusing an odometry; slam_toolbox, AMCL and the costmap node starting;
 every `nav2_*_bt_node` library loading; and, with `--gui`, `rviz2 -d nav2_default_view.rviz` creating Nav2's panels.
-Added with ros2_control: `controller_manager` with mock hardware (a URDF with `mock_components/GenericSystem`, published by robot_state_publisher) loads and activates
+With ros2_control (the Nav2 smoke checks that it is there; the ros2_control checks are the ros2_control add-on's): `controller_manager` with mock hardware (a URDF with `mock_components/GenericSystem`, published by robot_state_publisher) loads and activates
 `joint_state_broadcaster` and `diff_drive_controller` (`ros2 control list_controllers` shows both active), and a stamped `cmd_vel` makes `/joint_states` move;
 the ros2_control libraries load; `rqt_controller_manager` loads under PySide2; `joint_state_publisher_gui` starts under PySide2; `tb4_loopback_simulation.launch.py` and
 `tb3_loopback_simulation.launch.py` (headless, composed, with MPPI) come up, take an initial pose, and a `NavigateToPose` goal succeeds.
