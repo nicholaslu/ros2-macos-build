@@ -17,7 +17,8 @@
 # the venv then needs the build tools too (requirements-build.txt).
 # --addon <name> also runs addons/<name>/smoke.sh after the core's checks, in the same
 # sandbox and with the same helpers (check, limit, wait_for, ...); the add-on's archive
-# must already be unpacked into the prefix, and the venv needs addons/<name>/requirements.txt.
+# must already be unpacked into the prefix, and the venv needs what the archive's
+# share/ros2_macos_addons/<name>.requirements.txt lists.
 # --addon-only skips the core's own checks, for working on an add-on's (CI never uses it).
 set -uo pipefail
 

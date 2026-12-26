@@ -34,7 +34,8 @@ fi
 minor="$(python_minor)"
 "$(brew --prefix "python@$minor")/bin/python$minor" -m venv "$base/venv"
 "$base/venv/bin/python" -m pip install -q --upgrade pip
-"$base/venv/bin/python" -m pip install -q -r requirements-build.txt -r "addons/$addon/requirements.txt"
+# The add-on's Python packages from the list its archive ships, as a user installs them.
+"$base/venv/bin/python" -m pip install -q -r requirements-build.txt -r "${prefix}share/ros2_macos_addons/$addon.requirements.txt"
 
 tools/smoke_test.sh "${prefix%/}" "$base/venv" "${args[@]}"
 

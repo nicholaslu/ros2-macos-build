@@ -78,7 +78,8 @@ its rosdep rules (\`share/ros2_macos/rosdep\`, \`ros2-macos-rosdep-init\`), so i
 Big stacks are separate archives of this release, for this exact core: \`ros2-${DISTRO}-<name>-${release}-macos-$(uname -m).tar.xz\`
 (checksums in \`SHA256SUMS-<name>-${release}.txt\`; \`${release}\` is the release's date). Unpack one into the directory the core is in; it adds files to the
 core's prefix and never replaces one. \`ros2-macos-addon list | check | remove <name>\` manages them;
-see "Add-ons" in the \`${DISTRO}\` branch's README. This release has:
+see "Add-ons" in the \`${DISTRO}\` branch's README. Its Python packages go into the venv too:
+\`pip install -r <prefix>/share/ros2_macos_addons/<name>.requirements.txt\`. This release has:
 
 - \`nav2\`: Nav2 with BehaviorTree.CPP, slam_toolbox, robot_localization and ros2_control.
 - \`gazebo\`: Gazebo Harmonic (the \`gz_*_vendor\` packages) and \`ros_gz\` (\`ros_gz_sim\`, \`ros_gz_bridge\`, \`ros_gz_image\`,

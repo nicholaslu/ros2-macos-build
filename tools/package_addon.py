@@ -20,7 +20,8 @@ What it does (README, "Add-ons"):
   4. checks no core file changed (hashes before and after);
   5. writes share/ros2_macos/rosdep/addons/<name>.yaml (what rosdep need not install while the add-on is there),
      share/ros2_macos_addons/<name>.files (every file the add-on adds, itself
-     included) and <name>.core (the core it was built for: its slug and file-list hash);
+     included), <name>.core (the core it was built for: its slug and file-list hash) and
+     <name>.requirements.txt (--requirements: its Python packages, for the user's venv);
   6. archives exactly those files under the core's top directory name:
      <out>/../<archive name>.tar.xz unpacks next to the core's.
 
@@ -269,7 +270,8 @@ def main():
     ap.add_argument("--dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--path-dep", action="append", default=[], metavar="NAME=PREFIX")
     ap.add_argument("--alias", action="append", default=[], help="a path that is the core prefix to the overlay's binaries")
-    ap.add_argument("--requirements", help="the add-on's requirements.txt: its Python packages are rosdep keys the add-on provides")
+    ap.add_argument("--requirements", required=True, help="the add-on's requirements.txt (a file without packages if it needs none): shipped as "
+                    "share/ros2_macos_addons/<name>.requirements.txt, and its packages are rosdep keys the add-on provides")
     ap.add_argument("--build-python")
     ap.add_argument("--commit", default="", help="the commit of this repository the archive is packaged from (written into the SOURCE files)")
     ap.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes to tracked files: the SOURCE files say so")
@@ -352,6 +354,8 @@ def main():
     os.makedirs(meta_dir, exist_ok=True)
     with open(os.path.join(meta_dir, f"{a.name}.core"), "w") as f:
         f.write(f"addon={a.name}\nversion={a.version}\ncore_slug={info['slug']}\ncore_variant={core_variant}\ncore_files_sha256={core_hash}\n")
+    # What install.sh and a user's `pip install -r` read: no checkout of this repository is needed for an add-on, as for the core.
+    shutil.copyfile(a.requirements, os.path.join(meta_dir, f"{a.name}.requirements.txt"))
     manifest = os.path.join(meta_dir, f"{a.name}.files")
     if os.path.lexists(manifest):
         sys.exit(f"{manifest} exists: add-on {a.name} is in the core already")

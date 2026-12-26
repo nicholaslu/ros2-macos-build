@@ -313,8 +313,13 @@ ros2-macos-addon remove nav2   # deletes exactly the files of share/ros2_macos_a
 rosdep: each add-on brings the keys it provides (`share/ros2_macos/rosdep/addons/<name>.yaml`); after unpacking, run
 `ros2-macos-rosdep-init` again (`remove` does it itself), see "rosdep" above.
 
-Also install the add-on's Python packages into the venv (`pip install -r addons/nav2/requirements.txt`, from this
-branch).
+Also install the add-on's Python packages into the venv; the archive carries the list (`install.sh` does this itself):
+
+```bash
+~/ros2-venv/bin/pip install -r <prefix>/share/ros2_macos_addons/nav2.requirements.txt
+```
+
+An add-on that needs none beyond the core's (`gazebo`, `perception`) ships a list without packages.
 
 **What the rules are**, and where they are enforced:
 
