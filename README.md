@@ -384,7 +384,7 @@ one of the two does not get the other's 270 MB. **`nav2` and `moveit` require it
 ros2controlcli, rqt_controller_manager), **ros2_controllers** 4.43.1, and what they need: realtime_tools, control_msgs 5.11.0, control_toolbox 4.11.1,
 generate_parameter_library (with parameter_traits), rsl 1.3.0, pal_statistics 2.8.2, cpp_polyfills 1.3.2 (tl_expected, tcb_span), ros2_control_cmake 0.4.0,
 backward_ros 1.0.8, joint_state_publisher and joint_state_publisher_gui 2.4.3 (the GUI works with PySide2), and, new with this add-on, kinematics_interface 1.7.3
-(`admittance_controller`) and ackermann_msgs 2.0.2 (`tricycle_controller`). 55 ROS packages, 4394 files, archive 4.0 MB. The versions are the ones the
+(`admittance_controller`) and ackermann_msgs 2.0.2 (`tricycle_controller`). 55 ROS packages, 4334 files, archive 4.0 MB. The versions are the ones the
 Nav2 add-on had (`realtime_tools` 3.14.1 and `generate_parameter_library` 0.7.7; apt has moved on to 3.15.0 and 0.7.8: the release bot bumps them with the next run).
 
 **Every package the `ros-jazzy-ros2-controllers` metapackage depends on is built** (28: `ackermann_steering_controller`, `admittance_controller`, `battery_state_broadcaster`, `bicycle_steering_controller`, `chained_filter_controller`, `diff_drive_controller`, `effort_controllers`, `force_torque_sensor_broadcaster`, `forward_command_controller`, `gpio_controllers`, `gps_sensor_broadcaster`, `gripper_controllers`, `imu_sensor_broadcaster`, `joint_state_broadcaster`, `joint_trajectory_controller`, `magnetometer_broadcaster`, `mecanum_drive_controller`, `omni_wheel_drive_controller`, `parallel_gripper_controller`, `pid_controller`, `pose_broadcaster`, `position_controllers`, `range_sensor_broadcaster`, `state_interfaces_broadcaster`, `steering_controllers_library`, `tricycle_controller`, `tricycle_steering_controller`, `velocity_controllers`; `ros2_controllers_test_nodes`, which the metapackage does not name, is built too). Not built (`addons/ros2_control/ignore.txt`): `kinematics_interface_pinocchio` (needs Pinocchio and its dependencies, heavy libraries nothing else here uses), `motion_primitives_controllers` (not in the
@@ -408,7 +408,8 @@ and the controller manager goes on), so nothing needed patching for it. Patches 
 Smoke checks (`addons/ros2_control/smoke.sh`): the add-on and its packages; every controller plugin of the 26 packages is registered with pluginlib and its library loads; `controller_manager` with mock hardware
 (a URDF with `mock_components/GenericSystem`) loads and activates `joint_state_broadcaster` and `diff_drive_controller`, a stamped `cmd_vel` makes `/joint_states` move; a mock two-joint arm with
 `joint_trajectory_controller` follows a `FollowJointTrajectory` goal and ends at it; `rqt_controller_manager` loads under PySide2; `joint_state_publisher_gui` starts under PySide2.
-Results: see the end of this section.
+Results (built from scratch at one commit, then `ci/addon-smoke.sh ros2_control` on the core and the add-on in a path with a space, then `tools/rosdep_test.sh`): **43 passed, 0 failed, 0 skipped.**
+Build on a 10-core Mac shared with other jobs (3 colcon workers): the two libraries 6 s, the workspace 191 s, packaging 62 s, the smoke test 291 s.
 
 ### The Nav2 add-on
 
@@ -421,7 +422,7 @@ Results: see the end of this section.
 - **Robot descriptions and tools**: joint_state_publisher and joint_state_publisher_gui 2.4.3 (the GUI works with PySide2),
   nav2_minimal_tb4_description and nav2_minimal_tb3_sim 1.0.1.
 
-56 ROS packages (and 10 `*_macos_dep` pseudo-packages for the libraries below), 6845 files, archive 18.8 MB (it was 24.8 MB with ros2_control inside, which is now its own 4.0 MB archive; the core's is unchanged) (`ros2-macos-addon list` shows `Nav2 1.3.14`). It needs the Python packages of `addons/nav2/requirements.txt`
+56 ROS packages (and 10 `*_macos_dep` pseudo-packages for the libraries below), 6839 files, archive 18.8 MB (it was 24.8 MB with ros2_control inside, which is now its own 4.0 MB archive; the core's is unchanged) (`ros2-macos-addon list` shows `Nav2 1.3.14`). It needs the Python packages of `addons/nav2/requirements.txt`
 (`transforms3d`) in the venv; `filelock` and `graphviz` are the ros2_control add-on's next to `requirements-runtime.txt`; *building* it needs the build requirements of `ros2_control` too (`jinja2` and `typeguard` for generate_parameter_library's generator, also for
 workspaces of your own that use it).
 
@@ -509,7 +510,7 @@ the ros2_control libraries load; `rqt_controller_manager` loads under PySide2; `
 
 MoveIt 2.12.4 (Ubuntu's `ros-jazzy-moveit`), scripts only, every input pinned: `addons/moveit/addon.repos` (`# release-bot: follow-apt`, 19 repositories), `deps/<name>/build.sh` for the
 third-party libraries (pinned by sha256), `patches/`. **Requires `ros2_control`** (`joint_trajectory_controller` runs the trajectories; unpack that archive first: `install.sh --addon moveit` does it).
-55 ROS packages, 6941 files, archive 13.6 MB; `ros2-macos-addon list` shows `MoveIt 2.12.4`.
+54 ROS packages, 6826 files, about 145 MB unpacked, archive 13.6 MB; `ros2-macos-addon list` shows `MoveIt 2.12.4`.
 
 **Contents** (what Ubuntu's `ros-jazzy-moveit` brings that the core and `ros2_control` do not have, checked against Ubuntu's package index; and the other packages Ubuntu builds from the moveit2
 repository except the test-only ones):
@@ -552,6 +553,17 @@ that nothing is found in Homebrew). What happens with Nav2's `opt/ompl` and Gaze
 and ruckig's MIT licence file (which upstream does not install). **Nothing GPL**: octomap's GPL-2.0 `octovis` and libccd's LGPL test suite are not built. Each `opt/moveit_*` has its licence texts and an `INFO` (checked by `tools/package_addon.py`), and
 the libraries are in `THIRD_PARTY_LICENSES-moveit.md`.
 
+**Combined prefix.** `ci/addon-smoke.sh moveit,nav2,gazebo,perception` unpacks the core, `ros2_control` and the four add-ons into one prefix (a path with a space), runs the core's checks once and the smoke
+test of every add-on, then `tools/rosdep_test.sh` with all of them (**152 passed, 0 failed, 1 skipped**, the skip being the MoveItPy exit below); `tools/addon_combination_test.sh` checks that no file is in two archives, that removing
+`ros2_control` is refused while Nav2 or MoveIt is there (and changes nothing), that removing the others in any allowed order leaves the rest complete, and that removing all of them gives the core's files again.
+What the third-party copies do when several add-ons are there: Nav2 ships `opt/ompl` and MoveIt `opt/moveit_ompl` (both OMPL 1.7.0), Gazebo `opt/fcl` and `opt/libccd` and MoveIt `opt/moveit_fcl` and `opt/moveit_libccd` (FCL 0.7.0, libccd 2.1), perception `opt/qhull`
+and MoveIt `opt/moveit_qhull` (2020.2). They are different files with different install names, so each add-on's libraries resolve their own through their `@rpath` (checked with `otool -l` on every image of the prefix) and nothing
+is shared or overwritten. `find_package(ompl)` / `find_package(fcl)` of a user workspace find *one* of them, whichever comes first on `CMAKE_PREFIX_PATH`; they are the same version, so the user's build works either way
+(the smoke test builds `moveit_user` in the combined prefix: `fcl` and `octomap` came from `opt/moveit_*`, `ompl` from Nav2's `opt/ompl`; with MoveIt alone all three are MoveIt's; none is ever Homebrew's). A process that loads
+libraries of two add-ons does load **two copies of the same version** of such a library (FCL: Gazebo's and MoveIt's, checked: `dlopen` of MoveIt libraries, a Gazebo DART library, a Nav2 library and a PCL library in one process; the check fails on two *versions* of one
+library). Each image binds to its own copy (macOS two-level namespaces), so the copies do not clash; the cost is disk and memory, and that C++ objects of one copy (an `fcl::CollisionObject`) must not be handed to code linked against the other
+(none of the add-ons does). To have a single copy the add-ons would have to share one `opt/` library (a requirement between add-ons): not done, so that every add-on works with the core alone.
+
 **Patches** (`addons/moveit/patches/`):
 
 | Patch | Why |
@@ -564,6 +576,18 @@ the libraries are in `THIRD_PARTY_LICENSES-moveit.md`.
 | `moveit_py_utils_macos_link_and_includes` | Python extension modules are linked with `-undefined dynamic_lookup` as Python's own are, and the build machine's Python include path no longer lands in an installed CMake file (`check_relocatable` found it) |
 | `moveit_py_join_executor_thread` | **MoveItPy crashed (SIGSEGV in `~CallbackGroup`) at the end of every script**: it spun its node on a detached thread and destroyed the node while the thread was still inside the executor; the thread is joined first |
 | `osqp_vendor_find_osqp` | `osqp_vendor` cloned OSQP from GitHub with an ExternalProject at build time; it now finds the add-on's own `opt/moveit_osqp` |
+
+**Known issue: MoveItPy at exit.** A Python script that uses `MoveItPy` and then ends normally gets SIGSEGV while Python finalizes the `moveit` modules (after all its work is done and its output printed): the crash reports show
+`~MoveItCpp` -> `~TrajectoryExecutionManager` -> `~Node` -> `~CallbackGroup` freeing memory of a plugin library that was unloaded first. `moveit_py_join_executor_thread` removed one cause (the node was destroyed under its spinning thread) but not this one.
+`move_group` and `static_transform_publisher` of the core also segfault or abort when they are stopped with SIGTERM during the same kind of teardown, so it is a general rclcpp/plugin-unloading order problem, not one of this add-on's alone. Use `os._exit(0)` after flushing, or
+`rclpy`'s shutdown and a process that is ended by the caller. The smoke test does that and reports a SKIP with this text; it is not hidden.
+
+**Build time and CI.** From scratch on a 10-core Mac that other jobs were using (load 5 to 15; 3 colcon workers with 2 compile jobs each, `nice`, so about 6 busy cores): the seven libraries 145 s, the workspace 562 s, packaging 63 s,
+the smoke test 471 s (the `ros2_control` add-on: 6 s, 191 s, 62 s, 291 s; Nav2: 227 s, 433 s, 73 s, 373 s). The `addon-moveit` job (`.github/workflows/build.yml`) has 3 cores on a hosted runner, half of what these builds used,
+so the compile steps take at most twice as long: **estimated 5 minutes for the libraries (none when `.deps` comes from the cache, keyed by `ci/key.sh`), 20 minutes for the workspace, 2 for packaging, 10 to 15 for the smoke test (much of it is waiting for
+nodes, which does not scale with cores), and about 5 for setup and the downloads of the core and `ros2_control` archives: 45 to 60 minutes in all, against the 350 the job may use.** The runner's disk (about 14 GB) holds
+the core and `ros2_control` unpacked (about 1 GB), `.deps/moveit_*` (30 MB), the workspace (0.8 GB) and the archives, well inside it. This is an estimate: **the CI job cannot be run here** (there is no runner and `origin` is fetch-only);
+each of its steps was run, in order, with the same scripts.
 
 **A workspace of your own.** `addons/moveit/user_workspace/moveit_user` has two nodes: `core_only` (`moveit_core` alone: it loads the Panda's URDF and SRDF, computes forward kinematics, and builds a `PlanningScene`
 in which a box collides with the arm, with FCL) and `move_group_client` (`MoveGroupInterface` plans to a named state of the Panda and executes it on a running `move_group`). The smoke test builds it as a separate colcon workspace
