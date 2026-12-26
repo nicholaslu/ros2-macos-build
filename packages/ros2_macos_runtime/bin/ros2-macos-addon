@@ -9,6 +9,10 @@
 # core (tar -xf) puts its files into this prefix and never overwrites a core file. It records
 # the core it was built for in share/ros2_macos_addons/<name>.core, and this core records
 # itself in share/ros2_macos_runtime/core.info (release slug and a hash of its file list).
+# An add-on may require others (Nav2 and MoveIt: ros2_control): its .core file then has
+# `requires=<names>` and, for each, `requires_<name>_files_sha256=` (the hash of that add-on's
+# manifest). `list` and `check` say when a required add-on is missing or is not the one this
+# one was built against; `remove` refuses while an installed add-on requires the one named.
 # Plain bash 3.2 and POSIX tools: it runs before anything else works.
 set -u
 PREFIX="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -20,10 +24,12 @@ core_slug="$(get "$CORE_INFO" slug)"
 core_hash="$(get "$CORE_INFO" files_sha256)"
 core_variant="$(get "$CORE_INFO" variant)"; core_variant="${core_variant:-desktop}"
 names() { for f in "$DIR"/*.core; do [ -e "$f" ] && basename "$f" .core; done; }
+# manifest_hash <name>: the SHA-256 of an add-on's manifest (what a dependent add-on recorded).
+manifest_hash() { shasum -a 256 "$DIR/$1.files" 2>/dev/null | cut -d' ' -f1; }
 
 # status <name>: prints "ok", or why not.
 status() {
-  local info="$DIR/$1.core" slug hash variant missing=0 line
+  local info="$DIR/$1.core" slug hash variant missing=0 line req
   slug="$(get "$info" core_slug)"; hash="$(get "$info" core_files_sha256)"
   variant="$(get "$info" core_variant)"; variant="${variant:-desktop}"
   if [ -z "$core_hash" ]; then echo "this core has no $CORE_INFO"; return 1; fi
@@ -34,6 +40,12 @@ status() {
     echo "built for core $slug (${hash:0:12}), this is $core_slug (${core_hash:0:12})"; return 1
   fi
   if [ ! -f "$DIR/$1.files" ]; then echo "manifest $1.files is missing"; return 1; fi
+  for req in $(get "$info" requires | tr ',' ' '); do
+    if [ ! -f "$DIR/$req.core" ] || [ ! -f "$DIR/$req.files" ]; then echo "requires add-on $req, which is not installed"; return 1; fi
+    if [ "$(manifest_hash "$req")" != "$(get "$info" "requires_${req}_files_sha256")" ]; then
+      echo "was built against another $req than the installed one"; return 1
+    fi
+  done
   while IFS= read -r line; do
     [ -e "$PREFIX/$line" ] || [ -L "$PREFIX/$line" ] || missing=$((missing + 1))
   done < "$DIR/$1.files"
@@ -60,10 +72,21 @@ case "${1:-}" in
   remove)
     name="${2:-}"
     [ -n "$name" ] && [ -f "$DIR/$name.files" ] || { echo "no add-on '${name}' installed (see: ros2-macos-addon list)" >&2; exit 1; }
+    # Nothing is changed when another installed add-on is built on this one.
+    users=""
+    for other in $(names); do
+      for req in $(get "$DIR/$other.core" requires | tr ',' ' '); do
+        [ "$req" = "$name" ] && users="$users $other"
+      done
+    done
+    if [ -n "$users" ]; then
+      echo "add-on $name is required by:$users; remove that first (ros2-macos-addon remove$users), or those and then $name" >&2
+      exit 1
+    fi
     manifest="$(mktemp)"; cp "$DIR/$name.files" "$manifest"   # the manifest lists itself
     count=0
     while IFS= read -r line; do
-      case "$line" in /*|*..*|"") echo "refusing manifest entry '$line'" >&2; exit 1 ;; esac
+      case "$line" in /*|../*|*/../*|*/..|..|"") echo "refusing manifest entry '$line'" >&2; exit 1 ;; esac
       rm -f "$PREFIX/$line" && count=$((count + 1))
     done < "$manifest"
     # Directories the add-on created and nothing else uses (Python's __pycache__ appears at run time).

@@ -67,6 +67,8 @@ cpu_count() { sysctl -n hw.ncpu; }
 # that knows the slug: ros2-jazzy-nav2-20260618-macos-arm64, ros2-jazzy-nav2-<sha7>-macos-arm64 on a branch.
 addon_archive() { "$CI_ROOT/ci/meta.sh" --addon "$1" | sed -n 's/^addon_archive=//p'; }
 addon_sums() { "$CI_ROOT/ci/meta.sh" --addon "$1" | sed -n 's/^addon_sums=//p'; }
+# The add-ons an add-on requires (addons/<name>/requires.txt), required ones first, one per line; fails on an unknown name or a cycle.
+addon_requires() { python3 "$CI_ROOT/tools/addon.py" requires "$1"; }
 # Third-party prefixes of an add-on, in build order (addons/<name>/deps.txt).
 addon_deps() { grep -v -E '^[[:space:]]*(#|$)' "$CI_ROOT/addons/$1/deps.txt"; }
 # The unpacked core an add-on is built on. A path with a space, as a user may have it.

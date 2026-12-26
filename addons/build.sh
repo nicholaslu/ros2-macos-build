@@ -6,7 +6,8 @@
 #
 #   addons/build.sh <addon> <unpacked core prefix> [colcon args]
 #
-# Needs addons/prepare.sh <addon> and addons/build_deps.sh <addon> first.
+# Needs addons/prepare.sh <addon> and addons/build_deps.sh <addon> first. An add-on this one requires (addons/<addon>/requires.txt)
+# must already be unpacked into <unpacked core prefix> (ci/addon-core.sh does it).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 addon=${1:?usage: addons/build.sh <addon> <unpacked core prefix> [colcon args]}
@@ -15,6 +16,10 @@ shift 2
 PYTHON_VENV="${PYTHON_VENV:-$ROOT/.venv}"
 AWS="${ADDON_WS:-$ROOT/ws-addon-$addon}"
 [ -d "$AWS/src" ] || { echo "no $AWS/src: run addons/prepare.sh $addon" >&2; exit 1; }
+# The add-ons this one requires must be in the unpacked core already.
+for r in $(python3 "$ROOT/tools/addon.py" requires "$addon"); do
+  [ -f "$CORE/share/ros2_macos_addons/$r.files" ] || { echo "add-on $addon requires $r, which is not unpacked into $CORE (ci/addon-core.sh <core archive> $addon)" >&2; exit 1; }
+done
 
 # The add-on's own third-party prefixes (the core's are found through its setup script).
 dep_prefixes="" dep_includes=""
@@ -45,9 +50,12 @@ if [ -f "$ROOT/addons/$addon/pre_build.sh" ]; then bash "$ROOT/addons/$addon/pre
 # shellcheck disable=SC1091
 source "$PYTHON_VENV/bin/activate"
 # Build-time Python packages of this add-on (addons/<name>/requirements-build.txt).
-if [ -f "$ROOT/addons/$addon/requirements-build.txt" ]; then
-  python3 -m pip install -q -r "$ROOT/addons/$addon/requirements-build.txt"
-fi
+# Those of the add-ons it requires too (ros2_control's generate_parameter_library generator, used by packages that build on it).
+for a in $(python3 "$ROOT/tools/addon.py" requires "$addon") "$addon"; do
+  if [ -f "$ROOT/addons/$a/requirements-build.txt" ]; then
+    python3 -m pip install -q -r "$ROOT/addons/$a/requirements-build.txt"
+  fi
+done
 SDKROOT="$(xcrun --show-sdk-path)"
 export SDKROOT
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-14.0}"

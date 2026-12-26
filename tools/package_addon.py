@@ -3,12 +3,17 @@
 
     tools/package_addon.py --name nav2 --version "Nav2 1.3.14" \\
         --core-archive ros2-jazzy-....tar.xz --overlay <overlay>/install --out out/addon-nav2 \\
-        --dep ompl=.deps/ompl ... --alias "<scratch core prefix>" --build-python .venv/bin/python3
+        --dep ompl=.deps/ompl ... --alias "<scratch core prefix>" --build-python .venv/bin/python3 \\
+        [--require ros2_control=<its archive>]...
 
 What it does (README, "Add-ons"):
 
   1. unpacks the core archive afresh into --out (the scratch core the overlay was built
-     on has Python caches and other leftovers), and checks it against its core.info;
+     on has Python caches and other leftovers), and checks it against its core.info; then
+     the archives of the add-ons this one requires (addons/<name>/requires.txt, --require
+     <name>=<archive>, required ones first), each checked against this core and against what
+     it requires itself. Their files are treated as the core's: never overwritten, unchanged
+     (hashes), libraries are found there, and not in this add-on's manifest;
   2. copies the overlay's installed files into it, except colcon's own setup scripts, and
      the third-party prefixes (--dep) as opt/<name> with a <name>_macos_dep pseudo-package;
      any path the core already has is a collision and fails the packaging: an add-on only
@@ -20,7 +25,8 @@ What it does (README, "Add-ons"):
   4. checks no core file changed (hashes before and after);
   5. writes share/ros2_macos/rosdep/addons/<name>.yaml (what rosdep need not install while the add-on is there),
      share/ros2_macos_addons/<name>.files (every file the add-on adds, itself
-     included), <name>.core (the core it was built for: its slug and file-list hash) and
+     included), <name>.core (the core it was built for: its slug and file-list hash; and
+     `requires=<names>` with the hash of each required add-on's manifest) and
      <name>.requirements.txt (--requirements: its Python packages, for the user's venv);
   6. archives exactly those files under the core's top directory name:
      <out>/../<archive name>.tar.xz unpacks next to the core's.
@@ -272,6 +278,8 @@ def main():
     ap.add_argument("--alias", action="append", default=[], help="a path that is the core prefix to the overlay's binaries")
     ap.add_argument("--requirements", required=True, help="the add-on's requirements.txt (a file without packages if it needs none): shipped as "
                     "share/ros2_macos_addons/<name>.requirements.txt, and its packages are rosdep keys the add-on provides")
+    ap.add_argument("--require", action="append", default=[], metavar="NAME=ARCHIVE",
+                    help="the archive of an add-on this one requires (addons/<name>/requires.txt), required ones first; repeatable")
     ap.add_argument("--build-python")
     ap.add_argument("--commit", default="", help="the commit of this repository the archive is packaged from (written into the SOURCE files)")
     ap.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes to tracked files: the SOURCE files say so")
@@ -295,9 +303,46 @@ def main():
     if core_variant != "desktop":
         sys.exit(f"{a.core_archive} is the {core_variant} archive: add-ons are built on the desktop archive")
     log(f"core {info['slug']} ({core_variant}): {len(core_files)} files, file list sha256 {core_hash[:16]}")
-    before = tree_hashes(prefix, core_files)
 
-    p = AddonPackager(a.overlay, prefix, a.alias, core_files)
+    # The add-ons this one requires are part of what it is built on, as the core is.
+    wanted = addon.requires(a.name)
+    given = [spec.partition("=")[0] for spec in a.require]
+    if given != wanted:
+        sys.exit(f"add-on {a.name} requires {', '.join(wanted) or 'nothing'} (addons/{a.name}/requires.txt), --require gave {', '.join(given) or 'nothing'} "
+                 "(in that order: required add-ons first)")
+    meta_dir_rel = "share/ros2_macos_addons"
+    required_hashes = {}
+    for spec in a.require:
+        rname, _, rarchive = spec.partition("=")
+        rtop, rfiles = addon.archive_top_and_list(rarchive)
+        if rtop != top:
+            sys.exit(f"{rarchive} has the top directory {rtop}, the core's is {top}")
+        for rf in (f"{meta_dir_rel}/{rname}.core", f"{meta_dir_rel}/{rname}.files"):
+            if rf not in rfiles:
+                sys.exit(f"{rarchive} is not the archive of add-on {rname}: no {rf}")
+        clash = sorted(set(rfiles) & set(addon.file_list(prefix)))
+        if clash:
+            sys.exit(f"{rarchive} would overwrite {len(clash)} files already there (first: {clash[0]})")
+        subprocess.run(["/usr/bin/tar", "-xf", rarchive, "-C", out], check=True)
+        rinfo = addon.read_info(os.path.join(prefix, meta_dir_rel, f"{rname}.core"))
+        if rinfo.get("core_files_sha256") != core_hash:
+            sys.exit(f"{rarchive} was built for another core ({rinfo.get('core_files_sha256', '?')[:12]}), this is {core_hash[:12]}")
+        missing = [x for x in addon.read_requires(rinfo) if x not in required_hashes]
+        if missing:
+            sys.exit(f"{rarchive}: add-on {rname} requires {', '.join(missing)}, which --require did not give before it")
+        for x in addon.read_requires(rinfo):
+            if rinfo.get(f"requires_{x}_files_sha256") != required_hashes[x]:
+                sys.exit(f"{rarchive}: add-on {rname} was built against another {x} than the one given")
+        listed = [ln for ln in open(os.path.join(prefix, meta_dir_rel, f"{rname}.files"), encoding="utf-8").read().split("\n") if ln]
+        absent = [ln for ln in listed if not os.path.lexists(os.path.join(prefix, ln))]
+        if absent:
+            sys.exit(f"{rarchive}: {len(absent)} files of its manifest are missing")
+        required_hashes[rname] = sha256(os.path.join(prefix, meta_dir_rel, f"{rname}.files"))
+        log(f"required add-on {rname}: {len(listed)} files, manifest sha256 {required_hashes[rname][:16]}")
+    base_files = addon.file_list(prefix)   # the core's files and those of the required add-ons
+    before = tree_hashes(prefix, base_files)
+
+    p = AddonPackager(a.overlay, prefix, a.alias, base_files)
     p.stage()
     for spec in a.dep:
         name, _, dep_prefix = spec.partition("=")
@@ -315,11 +360,11 @@ def main():
         for c in p.collisions[:100]:
             log("  " + c)
         sys.exit(1)
-    p.new_files = sorted(set(addon.file_list(prefix)) - set(core_files))
+    p.new_files = sorted(set(addon.file_list(prefix)) - set(base_files))
     # The core's rule for every third-party prefix the add-on ships (--dep, --path-dep): licence texts
     # and an INFO with version and licence; vendor packages it adds are listed with what they ship.
     # Both go into THIRD_PARTY_LICENSES-<name>.md, next to the core's THIRD_PARTY_LICENSES.md.
-    core_opt = {f.split("/")[1] for f in core_files if f.startswith("opt/") and f.count("/") > 1}
+    core_opt = {f.split("/")[1] for f in base_files if f.startswith("opt/") and f.count("/") > 1}
     added_opt = {f.split("/")[1] for f in p.new_files if f.startswith("opt/") and f.count("/") > 1} - core_opt
     p.errors += complete_sources(prefix, p.new_files, a.commit, a.dirty)
     p.check_licenses([], addon=a.name, opt_names=added_opt)
@@ -336,17 +381,17 @@ def main():
             log("  " + e)
         sys.exit(1)
 
-    after = tree_hashes(prefix, core_files)
-    changed = [f for f in core_files if before[f] != after.get(f)]
+    after = tree_hashes(prefix, base_files)
+    changed = [f for f in base_files if before[f] != after.get(f)]
     if changed:
-        log(f"\n{len(changed)} core file(s) were modified; an add-on must never touch the core:")
+        log(f"\n{len(changed)} core file(s) were modified; an add-on must never touch the core or the add-ons it requires:")
         for c in changed[:100]:
             log("  " + c)
         sys.exit(1)
-    log(f"checked: all {len(core_files)} core files are unchanged")
+    log(f"checked: all {len(core_files)} core files" + (f" and {len(base_files) - len(core_files)} files of {', '.join(given)}" if given else "") + " are unchanged")
 
     # What rosdep may skip for a workspace on this prefix: share/ros2_macos/rosdep/addons/<name>.yaml (a file of the add-on, in its manifest).
-    added_now = sorted(set(addon.file_list(prefix)) - set(core_files))
+    added_now = sorted(set(addon.file_list(prefix)) - set(base_files))
     rosdep_yaml.write_addon(prefix, a.name, a.requirements, added_now, core_opt)
 
     # Manifest and binding.
@@ -354,18 +399,23 @@ def main():
     os.makedirs(meta_dir, exist_ok=True)
     with open(os.path.join(meta_dir, f"{a.name}.core"), "w") as f:
         f.write(f"addon={a.name}\nversion={a.version}\ncore_slug={info['slug']}\ncore_variant={core_variant}\ncore_files_sha256={core_hash}\n")
+        direct = addon.direct_requires(a.name)
+        if direct:
+            f.write(f"requires={','.join(direct)}\n")
+            for r in direct:
+                f.write(f"requires_{r}_files_sha256={required_hashes[r]}\n")
     # What install.sh and a user's `pip install -r` read: no checkout of this repository is needed for an add-on, as for the core.
     shutil.copyfile(a.requirements, os.path.join(meta_dir, f"{a.name}.requirements.txt"))
     manifest = os.path.join(meta_dir, f"{a.name}.files")
     if os.path.lexists(manifest):
         sys.exit(f"{manifest} exists: add-on {a.name} is in the core already")
-    core_set = set(core_files)
+    core_set = set(base_files)
     now = addon.file_list(prefix)
     new_files = sorted(set(now) - core_set - {addon.CORE_INFO})
     new_files = sorted(set(new_files) | {f"share/ros2_macos_addons/{a.name}.files"})
     with open(manifest, "w") as f:
         f.write("\n".join(new_files) + "\n")
-    log(f"{a.name}: {len(new_files)} files added to the core's {len(core_files)}")
+    log(f"{a.name}: {len(new_files)} files added to the {len(base_files)} of the core" + (f" and {', '.join(given)}" if given else ""))
 
     archive = os.path.realpath(a.archive or os.path.join(out, f"{a.name}.tar.xz"))
     listing = os.path.join(out, f"{a.name}.list")

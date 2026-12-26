@@ -20,12 +20,15 @@ work="$CI_ROOT/.addon-scratch/package-$addon"
 # The commit the archive is built from (as ci/meta.sh); a tree with uncommitted changes to tracked files says so in the SOURCE files.
 dirty=""; [[ -z "$(git status --porcelain --untracked-files=no)" ]] || dirty=1
 dep_args=()
+require_args=()
+while read -r r; do [[ -z "$r" ]] || require_args+=(--require "$r=$CI_ROOT/out/$(addon_archive "$r").tar.xz"); done < <(addon_requires "$addon")
 while read -r dep; do dep_args+=(--dep "$dep=$CI_ROOT/.deps/$dep"); done < <(addon_deps "$addon")
 
 .venv/bin/python3 tools/package_addon.py --name "$addon" --version "$version" \
   --core-archive "$core_archive" --overlay "ws-addon-$addon/install" --out "$work" \
   --commit "${GITHUB_SHA:-$(git rev-parse HEAD)}" ${dirty:+--dirty} --requirements "addons/$addon/requirements.txt" --archive "$CI_ROOT/out/$name.tar.xz" --alias "${core%/}" --build-python "$CI_ROOT/.venv/bin/python3" \
-  "${dep_args[@]}"
+  ${require_args[@]+"${require_args[@]}"} \
+  ${dep_args[@]+"${dep_args[@]}"}
 prefix="$(ls -d "$work"/*/ | head -1)"
 
 group "check_relocatable (core + add-on)"

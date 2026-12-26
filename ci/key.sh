@@ -22,7 +22,7 @@
 #
 # An add-on's prefixes (.deps/<name> of addons/<name>/deps.txt) are built against the unpacked
 # core, so the key holds what they use of it instead of the Python and llvm: the files of
-# addons/common.sh, addons/build_deps.sh, deps/common.sh, deps/licenses.sh, addons/<name>/deps, deps.txt and requirements-build.txt, and deps/boost, deps/eigen, deps/qt5 (the core's
+# addons/common.sh, addons/build_deps.sh, deps/common.sh, deps/licenses.sh, addons/<name>/deps, deps.txt, requires.txt (and the deps and deps.txt of the add-ons it requires) and requirements-build.txt, and deps/boost, deps/eigen, deps/qt5 (the core's
 # libraries they link and include), plus the toolchain lines above. It does not hold the core's
 # slug: a new core with the same Boost and Eigen reuses the cache.
 #
@@ -47,6 +47,12 @@ fi
 if [[ -n "$addon" ]]; then
   # The pinned build tools of the add-on (meson, pkgconf, ...) run in its deps' builds.
   tools=(); [[ -f "addons/$addon/requirements-build.txt" ]] && tools=("addons/$addon/requirements-build.txt")
+  # The add-ons it requires are part of what its prefixes are built against (their opt/ prefixes are found there): their
+  # third-party recipes and the list of what it requires go in.
+  [[ -f "addons/$addon/requires.txt" ]] && tools+=("addons/$addon/requires.txt")
+  while read -r r; do
+    [[ -z "$r" ]] || tools+=("addons/$r/deps" "addons/$r/deps.txt")
+  done < <(addon_requires "$addon")
   files_hash="$(find addons/common.sh addons/build_deps.sh deps/common.sh deps/licenses.sh "addons/$addon/deps" "addons/$addon/deps.txt" ${tools[@]+"${tools[@]}"} deps/boost deps/eigen deps/qt5 \
       -type f ! -name '.DS_Store' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-16)"
   description="$(cat <<EOF

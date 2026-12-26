@@ -3,6 +3,7 @@
 
     tools/addon.py core-info <prefix> <slug> [desktop|ros-base]   write share/ros2_macos_runtime/core.info
     tools/addon.py hash <prefix | archive.tar.xz>   print the hash of the file list
+    tools/addon.py requires <add-on>   the add-ons it requires (addons/<name>/requires.txt), required ones first, one per line
 
 The file list of a core is every file and symlink in it (not directories), relative to the
 prefix, sorted, except core.info itself; its SHA-256 identifies *this build of the core*
@@ -13,6 +14,7 @@ ros-base): add-ons are built on desktop only, and refuse ros-base by name.
 """
 import hashlib
 import os
+import re
 import subprocess
 import sys
 
@@ -75,8 +77,60 @@ def write_core_info(prefix, slug, variant="desktop"):
     print(f"{CORE_INFO}: slug {slug}, {variant}, {len(files)} files, sha256 {list_hash(files)[:16]}")
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NAME_RE = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def direct_requires(name, root=ROOT):
+    """The add-ons addons/<name>/requires.txt names (one per line, # comments), in file order. Fails on a name that is
+    not an add-on of this repository, on a repeated name and on one that does not look like an add-on's name."""
+    path = os.path.join(root, "addons", name, "requires.txt")
+    shown = f"addons/{name}/requires.txt"
+    if not os.path.isfile(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if not NAME_RE.fullmatch(line):
+                raise SystemExit(f"{shown}: '{line}' is not an add-on name")
+            if not os.path.isfile(os.path.join(root, "addons", line, "deps.txt")):
+                raise SystemExit(f"{shown}: unknown add-on '{line}' (there is no addons/{line}/deps.txt)")
+            if line in out:
+                raise SystemExit(f"{shown}: '{line}' is listed twice")
+            out.append(line)
+    return out
+
+
+def read_requires(info):
+    """The names in the `requires=` line of an add-on's .core file (read_info's dict)."""
+    return [x for x in info.get("requires", "").split(",") if x]
+
+
+def requires(name, root=ROOT):
+    """Every add-on <name> needs, the ones that need nothing first, so that unpacking them in this order is a valid
+    install order. Fails with the chain on a cycle (a requires b requires a)."""
+    order = []
+
+    def visit(n, chain):
+        for r in direct_requires(n, root):
+            if r in chain:
+                raise SystemExit("add-on requirements form a cycle: " + " -> ".join(chain + [r]))
+            visit(r, chain + [r])
+            if r not in order:
+                order.append(r)
+
+    visit(name, [name])
+    return order
+
+
 def main():
-    if len(sys.argv) in (4, 5) and sys.argv[1] == "core-info":
+    if len(sys.argv) == 3 and sys.argv[1] == "requires":
+        for r in requires(sys.argv[2]):
+            print(r)
+    elif len(sys.argv) in (4, 5) and sys.argv[1] == "core-info":
         write_core_info(*sys.argv[2:])
     elif len(sys.argv) == 3 and sys.argv[1] == "hash":
         target = sys.argv[2]
