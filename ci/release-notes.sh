@@ -83,8 +83,12 @@ see "Add-ons" in the \`${DISTRO}\` branch's README. Its Python packages go into 
 
 - \`ros2_control\`: ros2_control (controller_manager, hardware_interface with the mock hardware, ...) and the controllers of Ubuntu's
   \`ros-${DISTRO}-ros2-controllers\` (joint_trajectory_controller, diff_drive_controller, position/velocity/effort and forward command controllers, the
-  broadcasters, the gripper and steering controllers, admittance_controller). Required by \`nav2\`.
+  broadcasters, the gripper and steering controllers, admittance_controller). Required by \`nav2\` and \`moveit\`.
 - \`nav2\`: Nav2 with BehaviorTree.CPP, slam_toolbox and robot_localization. **Requires \`ros2_control\`** (unpack that archive too).
+- \`moveit\`: MoveIt 2 (\`moveit_core\`, \`move_group\`, OMPL, Pilz, CHOMP and STOMP planners, KDL and cached IK, MoveIt Servo, MoveIt Py, the hybrid planner,
+  the Setup Assistant and the RViz plugins), the Panda of \`moveit_resources\`, and the packages it needs that the core and \`ros2_control\` lack (MoveIt's
+  message packages, srdfdom, geometric_shapes, ruckig, warehouse_ros with SQLite, ...), with FCL, OMPL, octomap and OSQP built from source. **Requires \`ros2_control\`.**
+  Without OpenGL: no \`mesh_filter\` and no depth-image octomap updater.
 - \`gazebo\`: Gazebo Harmonic (the \`gz_*_vendor\` packages) and \`ros_gz\` (\`ros_gz_sim\`, \`ros_gz_bridge\`, \`ros_gz_image\`,
   \`ros_gz_interfaces\`), rendering with Ogre-next on Metal.
 - \`perception\`: PCL ${pcl} with VTK (Cocoa and OpenGL, with Qt support), OpenMP (LLVM's runtime), FLANN and Qhull, and the PCL
@@ -92,7 +96,7 @@ see "Add-ons" in the \`${DISTRO}\` branch's README. Its Python packages go into 
   OpenNI, OpenNI2 and libusb grabbers (no driver for Kinect-type cameras), CUDA and the vendor SDKs.
 
 All add-ons can be unpacked into one prefix, in either order, and removed in either order, except that an add-on which requires another
-(\`nav2\`: \`ros2_control\`; \`ros2-macos-addon list\` says so) is unpacked after it and removed before it (\`remove\` refuses otherwise). Core + \`gazebo\` + \`perception\` covers
+(\`nav2\` and \`moveit\`: \`ros2_control\`; \`ros2-macos-addon list\` says so) is unpacked after it and removed before it (\`remove\` refuses otherwise). Core + \`gazebo\` + \`perception\` covers
 Ubuntu's \`ros-${DISTRO}-desktop-full\`, except for its metapackages). **Licence note for \`gazebo\`:** the \`gazebo\` add-on contains Qt Charts 5.15, which is GPL-3.0-only
   (no LGPL option; the rest of the add-on is under its own licences). Gazebo's GUI loads it only when a plotting panel is
   opened; whoever does not want it can delete its files, which are listed in the archive in
@@ -100,4 +104,7 @@ Ubuntu's \`ros-${DISTRO}-desktop-full\`, except for its metapackages). **Licence
   The source of the LGPL and GPL libraries (tarball, sha256, repository and commit of the build script) is named in the SOURCE file in
   \`opt/<name>/share/licenses/<name>/\`.
 
+**Licence note for \`moveit\`:** nothing in it is GPL. One source file pair of MoveIt (the mimic-joint solver of \`moveit_kinematics\`' KDL plugin, derived from Orocos KDL) is LGPL-2.1-or-later and is
+compiled into the plugin library \`libmoveit_kdl_kinematics_plugin.dylib\`; the Panda description of \`moveit_resources\` is Apache-2.0 although its \`package.xml\` says BSD. The
+add-on lists these and the rest in \`share/licenses/moveit/NOTES.md\`.
 EOF
