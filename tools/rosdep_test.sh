@@ -34,9 +34,9 @@ done
 
 BREW_DIR="$(dirname "$(command -v brew || echo /opt/homebrew/bin/brew)")"
 export PATH="$BREW_DIR:$PATH"
-# Two keys the prefix does not provide: python3-lxml (osx rule: pip lxml) and a key whose osx rule is a
+# Two keys the prefix does not provide: python3-crcmod (osx rule: pip crcmod) and a key whose osx rule is a
 # Homebrew formula this machine does not have (rosdep skips what is installed).
-PIP_KEY=python3-lxml
+PIP_KEY=python3-crcmod
 BREW_KEY="" BREW_FORMULA=""
 for candidate in libdmtx-dev:libdmtx cppunit:cppunit fltk:fltk freeimage:freeimage jasper:jasper libdc1394-dev:libdc1394 libgsl:gsl; do
   if ! brew list --formula "${candidate#*:}" > /dev/null 2>&1; then BREW_KEY="${candidate%%:*}"; BREW_FORMULA="${candidate#*:}"; break; fi
@@ -71,7 +71,7 @@ for a in ${ADDONS[@]+"${ADDONS[@]}"}; do
   # shellcheck disable=SC2046
   pkg "uses_addon_$a" exec_depend $(addon_keys "$a")
 done
-echo "expected to be missing: $PIP_KEY (pip lxml), $BREW_KEY (brew $BREW_FORMULA)"
+echo "expected to be missing: $PIP_KEY (pip crcmod), $BREW_KEY (brew $BREW_FORMULA)"
 
 run() {  # run <sources dir> <command...>: the prefix sourced, in the scratch HOME
   local sources=$1; shift
@@ -115,7 +115,7 @@ if [[ "$sp" == "$MINE" ]]; then ok "setup.bash sets ROSDEP_SOURCE_PATH"; else ba
 out="$(cd "$WORK/ws" && run "$MINE" rosdep install --from-paths src --ignore-src -y --simulate 2>&1)"
 echo "$out" | sed 's/^/      | /'
 got="$(echo "$out" | sed -n -e 's/^ *\(sudo -H [^ ]* \)\{0,1\}pip3\{0,1\} install -U *//p' -e 's/^ *brew install *//p' | tr ' ' '\n' | grep -v '^$' | sort | tr '\n' ' ' | sed 's/ $//')"
-expect="$(printf '%s\n%s\n' lxml "$BREW_FORMULA" | sort | tr '\n' ' ' | sed 's/ $//')"
+expect="$(printf '%s\n%s\n' crcmod "$BREW_FORMULA" | sort | tr '\n' ' ' | sed 's/ $//')"
 if [[ "$got" == "$expect" ]]; then ok "simulate lists only what the prefix lacks ($got)"; else bad "simulate lists only what the prefix lacks" "got: $got" "expected: $expect"; fi
 if echo "$out" | grep -i 'error' > /dev/null; then bad "no rosdep error (e.g. a key without a rule for macOS)" "$(echo "$out" | grep -i error)"; fi
 

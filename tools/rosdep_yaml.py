@@ -142,9 +142,20 @@ MERGED_CHECKS = {
 }
 
 
-def usable_dep(prefix, dep):
+def headers_of(path):
+    """The opt/ prefix whose headers a library of an add-on uses, when its key file says so with a line
+    `# headers-from: <opt name>` (Boost's compiled libraries the core lacks: the headers are the core's)."""
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("# headers-from:"):
+                return line.split(":", 1)[1].strip()
+    return None
+
+
+def usable_dep(prefix, dep, headers_from=None):
     """Why a library prefix cannot satisfy a package that depends on it (None when it can): a key is listed only when a user's
-    build finds headers and a shared library (or, header-only, CMake or pkg-config files) in opt/<dep>."""
+    build finds headers and a shared library (or, header-only, CMake or pkg-config files) in opt/<dep>
+    (headers: those of opt/<headers_from>, when the key file says so)."""
     root = os.path.join(prefix, "opt", dep)
 
     def files(sub, suffix=None):
@@ -152,7 +163,10 @@ def usable_dep(prefix, dep):
         for dirpath, _, names in os.walk(os.path.join(root, sub)):
             out += [os.path.join(dirpath, n) for n in names if suffix is None or n.endswith(suffix)]
         return out
-    if not files("include"):
+    if headers_from:
+        if not os.path.isdir(os.path.join(prefix, "opt", headers_from, "include")):
+            return f"no headers in opt/{headers_from}/include, which the key file names"
+    elif not files("include"):
         return "no headers (include/)"
     configs = [f for f in files("lib") + files("share") if f.endswith(("onfig.cmake", "-config.cmake", "Targets.cmake", ".pc"))]
     libs = [f for f in files("lib") if f.endswith(".dylib") or f.endswith(".a")]
@@ -184,7 +198,7 @@ def write_addon(prefix, name, requirements_path, new_files, core_opt):
             missing = [f for f in MERGED_CHECKS.get(dep, []) if not os.path.exists(os.path.join(prefix, f))]
             problem = f"missing {', '.join(missing)}" if missing or dep not in MERGED_CHECKS else None
         else:
-            problem = usable_dep(prefix, dep)
+            problem = usable_dep(prefix, dep, headers_of(os.path.join(keydir, name_txt)))
         if problem:
             errors.append(f"rosdep keys of {dep} ({name_txt}): {problem}; a package using the key would not build")
             continue

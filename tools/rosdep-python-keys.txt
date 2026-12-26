@@ -24,3 +24,4 @@ typing-extensions: python3-typing-extensions
 transforms3d: python3-transforms3d
 filelock: python3-filelock
 graphviz: python3-graphviz
+lxml: python3-lxml
