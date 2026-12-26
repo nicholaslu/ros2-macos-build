@@ -1,0 +1,28 @@
+diff --git a/src/ros-planning/moveit2/moveit_py/src/moveit/moveit_ros/moveit_cpp/moveit_cpp.cpp b/src/ros-planning/moveit2/moveit_py/src/moveit/moveit_ros/moveit_cpp/moveit_cpp.cpp
+index 59679ec..a1288e1 100644
+--- a/src/ros-planning/moveit2/moveit_py/src/moveit/moveit_ros/moveit_cpp/moveit_cpp.cpp
++++ b/src/ros-planning/moveit2/moveit_py/src/moveit/moveit_ros/moveit_cpp/moveit_cpp.cpp
+@@ -130,12 +130,20 @@ void initMoveitPy(py::module& m)
+                executor->add_node(node);
+                executor->spin();
+              };
+-             std::thread execution_thread(spin_node);
+-             execution_thread.detach();
++             // The thread is joined before MoveItCpp (and with it the nodes the executor still spins) is deleted. Detached, it
++             // could still be inside the executor while the destructors ran, which crashed (SIGSEGV in ~CallbackGroup) at the
++             // end of every script on macOS.
++             auto execution_thread = std::make_shared<std::thread>(spin_node);
+ 
+-             auto custom_deleter = [executor](moveit_cpp::MoveItCpp* moveit_cpp) {
++             auto custom_deleter = [executor, execution_thread](moveit_cpp::MoveItCpp* moveit_cpp) {
+                executor->cancel();
+                rclcpp::shutdown();
++               if (execution_thread->joinable())
++               {
++                 // the Python thread may hold the GIL: the executor's callbacks do not need it, but release it while waiting
++                 py::gil_scoped_release release;
++                 execution_thread->join();
++               }
+                delete moveit_cpp;
+              };
+ 

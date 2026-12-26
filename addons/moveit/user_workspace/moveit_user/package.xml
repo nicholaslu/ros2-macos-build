@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>moveit_user</name>
+  <version>0.0.0</version>
+  <description>What a user's own package on the MoveIt add-on does: a node built on moveit_core alone and one that plans through MoveGroupInterface.</description>
+  <maintainer email="user@example.com">User</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>moveit_core</depend>
+  <depend>moveit_ros_planning_interface</depend>
+  <depend>moveit_resources_panda_description</depend>
+  <depend>moveit_resources_panda_moveit_config</depend>
+  <depend>srdfdom</depend>
+  <depend>urdf</depend>
+  <depend>geometric_shapes</depend>
+  <depend>geometry_msgs</depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

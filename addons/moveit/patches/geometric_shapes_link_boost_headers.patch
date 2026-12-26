@@ -1,0 +1,13 @@
+diff --git a/src/ros-planning/geometric_shapes/CMakeLists.txt b/src/ros-planning/geometric_shapes/CMakeLists.txt
+index 42fe0fb..750c3c3 100644
+--- a/src/ros-planning/geometric_shapes/CMakeLists.txt
++++ b/src/ros-planning/geometric_shapes/CMakeLists.txt
+@@ -92,6 +92,8 @@ target_link_libraries(${PROJECT_NAME}
+     fcl
+     ${QHULL_LIBRARIES}
+   PUBLIC
++    # shape_messages.h includes <boost/variant.hpp>: Ubuntu has Boost in /usr/include, here it is the core's opt/boost
++    Boost::headers
+     ${geometry_msgs_TARGETS}
+     ${shape_msgs_TARGETS}
+     ${visualization_msgs_TARGETS}

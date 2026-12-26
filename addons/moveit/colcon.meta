@@ -1,0 +1,9 @@
+{
+  "names": {
+    "moveit_ros_perception": {
+      "cmake-args": [
+        "-DWITH_OPENGL=OFF"
+      ]
+    }
+  }
+}

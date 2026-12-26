@@ -1,0 +1,23 @@
+diff --git a/src/ros-planning/moveit2/moveit_planners/pilz_industrial_motion_planner/CMakeLists.txt b/src/ros-planning/moveit2/moveit_planners/pilz_industrial_motion_planner/CMakeLists.txt
+index e8420ae..9eede97 100644
+--- a/src/ros-planning/moveit2/moveit_planners/pilz_industrial_motion_planner/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_planners/pilz_industrial_motion_planner/CMakeLists.txt
+@@ -64,7 +64,8 @@ generate_parameter_library(
+ )
+ 
+ add_library(planning_context_loader_base SHARED src/planning_context_loader.cpp)
+-target_link_libraries(planning_context_loader_base cartesian_limits_parameters)
++# planning_context_loader.cpp uses LimitsContainer (joint_limits_common): a Linux shared library may leave that undefined, a Mac one may not
++target_link_libraries(planning_context_loader_base cartesian_limits_parameters joint_limits_common)
+ ament_target_dependencies(planning_context_loader_base
+                           ${THIS_PACKAGE_INCLUDE_DEPENDS})
+ 
+@@ -79,7 +80,7 @@ add_library(
+   trajectory_generation_common SHARED
+   src/trajectory_functions.cpp src/trajectory_generator.cpp
+   src/trajectory_blender_transition_window.cpp)
+-target_link_libraries(trajectory_generation_common cartesian_limits_parameters)
++target_link_libraries(trajectory_generation_common cartesian_limits_parameters joint_limits_common)
+ ament_target_dependencies(trajectory_generation_common
+                           ${THIS_PACKAGE_INCLUDE_DEPENDS})
+ 

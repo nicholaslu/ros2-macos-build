@@ -1,0 +1,4 @@
+# Python packages the MoveIt add-on needs at run time, on top of requirements-runtime.txt and the ones of
+# the add-ons it requires (addons/moveit/requires.txt); the smoke test installs them all into its fresh venv.
+# moveit_kinematics's IKFast plugin generator and urdfdom_py parse XML with it (numpy, for moveit_py, is the core's)
+lxml==5.2.1   # Ubuntu 24.04: python3-lxml 5.2.1

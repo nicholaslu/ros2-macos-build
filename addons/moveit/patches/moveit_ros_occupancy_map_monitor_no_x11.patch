@@ -1,0 +1,24 @@
+diff --git a/src/ros-planning/moveit2/moveit_ros/occupancy_map_monitor/CMakeLists.txt b/src/ros-planning/moveit2/moveit_ros/occupancy_map_monitor/CMakeLists.txt
+index b8dd549..40dc79c 100644
+--- a/src/ros-planning/moveit2/moveit_ros/occupancy_map_monitor/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_ros/occupancy_map_monitor/CMakeLists.txt
+@@ -5,9 +5,7 @@ project(moveit_ros_occupancy_map_monitor LANGUAGES CXX)
+ find_package(moveit_common REQUIRED)
+ moveit_package()
+ 
+-if(APPLE)
+-  find_package(X11 REQUIRED)
+-endif()
++# (nothing in this package uses X11: upstream finds it on Apple only because the OpenGL parts of its sibling package do)
+ 
+ find_package(moveit_core REQUIRED)
+ find_package(moveit_msgs REQUIRED)
+@@ -20,7 +18,7 @@ find_package(geometric_shapes REQUIRED)
+ find_package(tf2_ros REQUIRED)
+ 
+ include_directories(include)
+-include_directories(SYSTEM ${EIGEN3_INCLUDE_DIRS} ${X11_INCLUDE_DIR})
++include_directories(SYSTEM ${EIGEN3_INCLUDE_DIRS})
+ 
+ set(THIS_PACKAGE_INCLUDE_DEPENDS
+     rclcpp

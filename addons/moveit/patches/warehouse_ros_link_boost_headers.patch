@@ -1,0 +1,13 @@
+diff --git a/src/ros-planning/warehouse_ros/CMakeLists.txt b/src/ros-planning/warehouse_ros/CMakeLists.txt
+index c362e3c..8be2e83 100644
+--- a/src/ros-planning/warehouse_ros/CMakeLists.txt
++++ b/src/ros-planning/warehouse_ros/CMakeLists.txt
+@@ -35,6 +35,8 @@ target_link_libraries(warehouse_ros PUBLIC
+   tf2_ros::tf2_ros
+   ${tf2_geometry_msgs_TARGETS}
+   ${Boost_LIBRARIES}
++  # find_package(Boost CONFIG) sets no Boost_INCLUDE_DIRS or Boost_LIBRARIES: the headers (<boost/shared_ptr.hpp> ...) come with this target
++  Boost::headers
+ )
+ target_include_directories(warehouse_ros
+   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -1,0 +1,18 @@
+# Packages of the repositories in addon.repos that are not built.
+# moveit2: what Ubuntu's apt does not build either (not released for jazzy) or builds for tests only:
+#   moveit_setup_simulation (a setup assistant plugin that is not in Ubuntu's ros-jazzy-moveit-setup-assistant)
+ros-planning/moveit2/moveit_setup_assistant/moveit_setup_simulation
+#   test utilities and the PRBT test robot (config, description, IKFast sample plugin): only moveit2's own tests use them
+ros-planning/moveit2/moveit_planners/pilz_industrial_motion_planner_testutils
+ros-planning/moveit2/moveit_planners/test_configs/prbt_ikfast_manipulator_plugin
+ros-planning/moveit2/moveit_planners/test_configs/prbt_moveit_config
+ros-planning/moveit2/moveit_planners/test_configs/prbt_pg70_support
+ros-planning/moveit2/moveit_planners/test_configs/prbt_support
+ros-planning/moveit2/moveit_ros/tests
+# moveit_resources: the Panda description and configuration (what tests, the tutorials and the smoke test use). Not the other robots: pr2_description is
+# 48 MB, and the Fanuc and dual-arm Panda are used by moveit2's own tests only (nothing installed here needs them)
+ros-planning/moveit_resources/dual_arm_panda_moveit_config
+ros-planning/moveit_resources/fanuc_description
+ros-planning/moveit_resources/fanuc_moveit_config
+ros-planning/moveit_resources/pr2_description
+ros-planning/moveit_resources/moveit_resources

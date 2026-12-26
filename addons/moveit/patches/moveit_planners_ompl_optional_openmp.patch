@@ -1,0 +1,18 @@
+diff --git a/src/ros-planning/moveit2/moveit_planners/ompl/ompl_interface/CMakeLists.txt b/src/ros-planning/moveit2/moveit_planners/ompl/ompl_interface/CMakeLists.txt
+index e22c868..214cafa 100644
+--- a/src/ros-planning/moveit2/moveit_planners/ompl/ompl_interface/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_planners/ompl/ompl_interface/CMakeLists.txt
+@@ -22,7 +22,12 @@ add_library(
+ set_target_properties(moveit_ompl_interface
+                       PROPERTIES VERSION "${${PROJECT_NAME}_VERSION}")
+ 
+-find_package(OpenMP REQUIRED)
++# Optional: nothing in this package has a `#pragma omp` (Apple's Clang has no OpenMP runtime; the flags below are empty without it)
++find_package(OpenMP)
++if(NOT OpenMP_CXX_FOUND)
++  # find_package leaves OpenMP_CXX_FLAGS as "OpenMP_CXX_FLAGS-NOTFOUND", which the flags below would pass to the compiler
++  set(OpenMP_CXX_FLAGS "")
++endif()
+ 
+ ament_target_dependencies(
+   moveit_ompl_interface

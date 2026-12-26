@@ -1,0 +1,13 @@
+diff --git a/src/ros-planning/srdfdom/CMakeLists.txt b/src/ros-planning/srdfdom/CMakeLists.txt
+index 5620292..6b857ce 100644
+--- a/src/ros-planning/srdfdom/CMakeLists.txt
++++ b/src/ros-planning/srdfdom/CMakeLists.txt
+@@ -29,6 +29,8 @@ target_include_directories(${PROJECT_NAME}
+     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+ target_link_libraries(${PROJECT_NAME} PUBLIC tinyxml2::tinyxml2)
++# model.cpp includes Boost headers: Ubuntu has them in /usr/include; here they are the core's opt/boost, found through its CMake package
++target_link_libraries(${PROJECT_NAME} PRIVATE Boost::headers)
+ 
+ # Ament dependencies
+ ament_target_dependencies(${PROJECT_NAME} PUBLIC

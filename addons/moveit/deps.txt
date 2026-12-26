@@ -1,0 +1,10 @@
+# Third-party prefixes of the MoveIt add-on (.deps/<name>, shipped as opt/<name>), in build order. Every one has a name of its own:
+# the Nav2 add-on's OMPL (opt/ompl), the Gazebo add-on's FCL and libccd (opt/fcl, opt/libccd) and the perception add-on's Qhull and
+# Boost.Iostreams (opt/qhull, opt/pcl_boost) are other files; the add-ons stay independent of each other.
+moveit_boost
+moveit_qhull
+moveit_libccd
+moveit_octomap
+moveit_fcl
+moveit_ompl
+moveit_osqp

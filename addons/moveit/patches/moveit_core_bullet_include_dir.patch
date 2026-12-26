@@ -1,0 +1,23 @@
+diff --git a/src/ros-planning/moveit2/moveit_core/collision_detection_bullet/CMakeLists.txt b/src/ros-planning/moveit2/moveit_core/collision_detection_bullet/CMakeLists.txt
+index feadeb6..01d9c6b 100644
+--- a/src/ros-planning/moveit2/moveit_core/collision_detection_bullet/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_core/collision_detection_bullet/CMakeLists.txt
+@@ -19,6 +19,10 @@ target_include_directories(
+ set_target_properties(moveit_collision_detection_bullet
+                       PROPERTIES VERSION "${${PROJECT_NAME}_VERSION}")
+ ament_target_dependencies(moveit_collision_detection_bullet SYSTEM BULLET)
++# The sources include <bullet/btBulletCollisionCommon.h>: the directory *above* Bullet's include directory (Ubuntu's
++# /usr/include; here the core's opt/bullet/include, whose BULLET_INCLUDE_DIRS is .../include/bullet)
++get_filename_component(MOVEIT_BULLET_PARENT_INCLUDE "${BULLET_INCLUDE_DIRS}" DIRECTORY)
++target_include_directories(moveit_collision_detection_bullet SYSTEM PUBLIC "${MOVEIT_BULLET_PARENT_INCLUDE}")
+ ament_target_dependencies(
+   moveit_collision_detection_bullet
+   rclcpp
+@@ -36,6 +40,7 @@ add_library(collision_detector_bullet_plugin SHARED
+ set_target_properties(collision_detector_bullet_plugin
+                       PROPERTIES VERSION "${${PROJECT_NAME}_VERSION}")
+ ament_target_dependencies(collision_detector_bullet_plugin SYSTEM BULLET)
++target_include_directories(collision_detector_bullet_plugin SYSTEM PUBLIC "${MOVEIT_BULLET_PARENT_INCLUDE}")
+ ament_target_dependencies(
+   collision_detector_bullet_plugin
+   rclcpp
