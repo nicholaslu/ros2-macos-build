@@ -291,8 +291,9 @@ prefix and installed **into** it, like `apt install ros-jazzy-navigation2` adds 
 
 | Add-on | Archive | Contents |
 |---|---|---|
-| `ros2_control` | `ros2-jazzy-ros2_control-<release>-macos-arm64.tar.xz` | ros2_control (controller_manager, hardware_interface with `mock_components`, ...) and the controllers of Ubuntu's `ros-jazzy-ros2-controllers` (27 packages), joint_state_publisher; required by `nav2`; see "The ros2_control add-on" |
+| `ros2_control` | `ros2-jazzy-ros2_control-<release>-macos-arm64.tar.xz` | ros2_control (controller_manager, hardware_interface with `mock_components`, ...) and the controllers of Ubuntu's `ros-jazzy-ros2-controllers` (27 packages), joint_state_publisher; required by `nav2` and `moveit`; see "The ros2_control add-on" |
 | `nav2` | `ros2-jazzy-nav2-<release>-macos-arm64.tar.xz` | Nav2 (all packages but the Gazebo ones), `nav2_bringup`, BehaviorTree.CPP, bond, robot_localization, slam_toolbox, the TurtleBot 3/4 robot descriptions; **requires `ros2_control`**; see "The Nav2 add-on" |
+| `moveit` | `ros2-jazzy-moveit-<release>-macos-arm64.tar.xz` | MoveIt 2.12.4 (`moveit_core`, `move_group`, the OMPL, Pilz, CHOMP and STOMP planners, KDL and cached IK, MoveIt Servo, MoveIt Py, the hybrid planner, the Setup Assistant, the RViz plugins), the Panda of `moveit_resources`, ruckig, warehouse_ros and 14 more packages it needs; FCL, OMPL, octomap, OSQP, Qhull and libccd built from source; **requires `ros2_control`**; see "The MoveIt add-on" |
 | `gazebo` | `ros2-jazzy-gazebo-<release>-macos-arm64.tar.xz` | Gazebo Harmonic (the `gz_*_vendor` packages: Gazebo Sim with DART and Bullet physics, Ogre-next rendering on Metal, the Qt Quick GUI), `ros_gz` (`ros_gz_sim`, `ros_gz_bridge`, `ros_gz_image`, `ros_gz_interfaces`) and its message packages; see "The Gazebo add-on" |
 | `perception` | `ros2-jazzy-perception-<release>-macos-arm64.tar.xz` | PCL 1.14 (every module of Ubuntu's `libpcl-dev`, shared) with VTK 9.1 (Cocoa/OpenGL, Qt 5 support), OpenMP (LLVM's runtime), FLANN and Qhull, and `perception_pcl` 2.6.6 (`pcl_conversions`, `pcl_ros`) with `pcl_msgs`; see "The perception add-on" |
 
@@ -329,7 +330,7 @@ An add-on that needs none beyond the core's (`gazebo`, `perception`) ships a lis
   of its third-party prefixes with the core archive's file list and fails on a collision; it also
   hashes every core file before and after, so no step can have touched one. Libraries both the
   core and an add-on need (Boost, Eigen) are the core's, found through `opt/<name>`. **Add-ons are independent of each other, with one exception: an add-on
-  can say that it requires another** (`addons/<name>/requires.txt`; `nav2` requires `ros2_control`, the others require none). Two add-ons that do not
+  can say that it requires another** (`addons/<name>/requires.txt`; `nav2` and `moveit` require `ros2_control`, the others require none). Two add-ons that do not
   require each other can be unpacked and removed alone, in any order, and the files of two add-ons never overlap (`ros2-macos-addon remove` deletes the
   manifest's files and nothing else). A library two add-ons need but the core does not has a name of its own in each (unless one requires the other, which
   then provides it):
@@ -374,8 +375,9 @@ their own). Everything generic is in `addons/*.sh`, `tools/package_addon.py`, `t
 
 ### The ros2_control add-on
 
-ros2_control and the controllers of Ubuntu's `ros-jazzy-ros2-controllers` 4.43.1. It was part of the Nav2 add-on; it is its own archive now because other stacks (MoveIt, next) need the same
-packages, and so that a user of Nav2 and a user of the controllers alone do not get each other's files. **`nav2` requires it** (`addons/<name>/requires.txt`).
+ros2_control and the controllers of Ubuntu's `ros-jazzy-ros2-controllers` 4.43.1. It was part of the Nav2 add-on; it is its own archive now because MoveIt needs the same
+packages (`moveit_ros_control_interface`, `moveit_simple_controller_manager` execute on `joint_trajectory_controller`), and so that a user of
+one of the two does not get the other's 270 MB. **`nav2` and `moveit` require it** (`addons/<name>/requires.txt`).
 
 `addons/ros2_control/addon.repos` pins what Ubuntu's apt has for jazzy (`# release-bot: follow-apt`, 14 repositories): **ros2_control** 4.50.0
 (controller_manager, controller_interface, hardware_interface with `mock_components`, controller_manager_msgs, joint_limits, transmission_interface,
@@ -445,7 +447,7 @@ Ubuntu 24.04's versions unless noted. Build times: 10 cores, against the unpacke
 | GeographicLib | 2.3 | 2.5 MB | 5 s | `robot_localization` |
 | oneTBB | 2021.11.0 | 2.2 MB | 4 s | karto_sdk / `slam_toolbox`; not on the task's list |
 | Ceres Solver | 2.2.0 | 9.1 MB | 42 s | `nav2_constrained_smoother`, `slam_toolbox`; sparse algebra from Apple's Accelerate (`ACCELERATE_SPARSE`) and Eigen (`EIGEN_SPARSE`), LAPACK from Accelerate, miniglog instead of glog+gflags. **No SuiteSparse**: its CHOLMOD supernodal code is GPL and nothing GPL is shipped |
-| OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2). |
+| OMPL | 1.7.0 | 17.1 MB | 38 s | `nav2_smac_planner`; the version of ROS jazzy's `ompl` package (Ubuntu's own is 1.5.2). The MoveIt add-on has a copy of its own (`opt/moveit_ompl`), see "The MoveIt add-on" |
 
 Boost (1.83.0) and Eigen are the core's (`opt/boost`, `opt/eigen`): OMPL, `slam_toolbox` and `robot_localization` link
 the core's `libboost_*.dylib`. The SDK's sqlite, zlib and libuuid (`uuid_generate_random` is in libSystem) are used as they are.
@@ -502,6 +504,77 @@ With ros2_control (the Nav2 smoke checks that it is there; the ros2_control chec
 `joint_state_broadcaster` and `diff_drive_controller` (`ros2 control list_controllers` shows both active), and a stamped `cmd_vel` makes `/joint_states` move;
 the ros2_control libraries load; `rqt_controller_manager` loads under PySide2; `joint_state_publisher_gui` starts under PySide2; `tb4_loopback_simulation.launch.py` and
 `tb3_loopback_simulation.launch.py` (headless, composed, with MPPI) come up, take an initial pose, and a `NavigateToPose` goal succeeds.
+
+### The MoveIt add-on
+
+MoveIt 2.12.4 (Ubuntu's `ros-jazzy-moveit`), scripts only, every input pinned: `addons/moveit/addon.repos` (`# release-bot: follow-apt`, 19 repositories), `deps/<name>/build.sh` for the
+third-party libraries (pinned by sha256), `patches/`. **Requires `ros2_control`** (`joint_trajectory_controller` runs the trajectories; unpack that archive first: `install.sh --addon moveit` does it).
+55 ROS packages, 6941 files, archive 13.6 MB; `ros2-macos-addon list` shows `MoveIt 2.12.4`.
+
+**Contents** (what Ubuntu's `ros-jazzy-moveit` brings that the core and `ros2_control` do not have, checked against Ubuntu's package index; and the other packages Ubuntu builds from the moveit2
+repository except the test-only ones):
+
+- **moveit2** 2.12.4: `moveit_core`, `moveit_common`, `moveit_msgs`'s consumers `moveit_ros_*` (planning, planning_interface, move_group, warehouse, visualization, perception, occupancy_map_monitor,
+  robot_interaction, benchmarks, manipulation, moveit_cpp, hybrid_planning), `moveit_kinematics` (KDL, cached IK, `srv` and IKFast plugins), `moveit_planners` (OMPL, Pilz industrial motion planner, CHOMP, STOMP), `moveit_plugins`
+  (`moveit_simple_controller_manager`, `moveit_ros_control_interface`), `moveit_servo`, `moveit_py`, `moveit_setup_assistant` (and the `moveit_setup_*` packages it loads), `moveit_runtime` and the other metapackages.
+- **Dependencies**: moveit_msgs 2.6.0, srdfdom 2.0.7, geometric_shapes 2.3.4, eigen_stl_containers 1.1.0, random_numbers 2.0.5, object_recognition_msgs 2.0.0, octomap_msgs 2.0.1, ruckig 0.9.2, osqp_vendor 0.2.0, stomp 0.1.2 (with
+  ros_industrial_cmake_boilerplate 0.7.5), warehouse_ros 2.0.9, warehouse_ros_sqlite 1.0.9, urdfdom_py (`urdf_parser_py`) 1.2.1, launch_param_builder 0.1.1, topic_tools 1.3.4, py_binding_tools 2.1.4.
+- **moveit_resources** 3.1.0: `moveit_resources_panda_description` and `moveit_resources_panda_moveit_config` only (what MoveIt's own tutorials and the smoke test use). Left out: PR2 (48 MB), Fanuc, the dual-arm Panda and the metapackage.
+
+**Left out, and why.** `moveit_setup_simulation` (the Setup Assistant's Gazebo step; Ubuntu's `ros-jazzy-moveit-setup-assistant` does not contain it either), the test-only packages (`pilz_industrial_motion_planner_testutils`,
+the PRBT test configurations, `moveit_ros/tests`). **Without OpenGL**: `moveit_ros_perception` is built with `WITH_OPENGL=OFF`, so `mesh_filter` and the depth-image octomap updater (`DepthImageOctomapUpdater`) are not built;
+the point-cloud octomap updater is. `mesh_filter` renders the robot's meshes with OpenGL through GLEW and (Free)GLUT to mask them out of a depth image, and the core has neither library (macOS has OpenGL and GLUT frameworks, not GLEW, and its OpenGL is deprecated and
+limited to 4.1). A port of `mesh_filter` to CGL or Metal would bring them back; nothing else of MoveIt depends on them.
+
+**OpenMP.** Only `moveit_ros_perception` and `moveit_planners_ompl` ask for OpenMP (`find_package(OpenMP REQUIRED)`), and the only `#pragma omp` in the whole moveit2 repository is an `omp sections` in
+`lazy_free_space_updater.cpp` that is outside a `parallel` region (it runs on one thread with or without OpenMP); in `shape_mask.cpp` it is commented out; `ompl_interface` only links the flags. So MoveIt is **built without OpenMP**
+(`moveit_ros_perception_no_opengl_no_openmp`, `moveit_planners_ompl_optional_openmp`): there is no runtime cost, because there is no parallel region, and nothing for a user to get wrong:
+the perception add-on has LLVM's `libomp`, and a process that loads both that and a second OpenMP runtime aborts ("OMP: Error #15"); this add-on links none (the smoke test checks that no library of it links an OpenMP runtime).
+
+**Third-party libraries**, from source into `.deps/moveit_<name>` (`addons/moveit/deps/`) and shipped as `opt/moveit_<name>`; every name starts with `moveit_` so that no other add-on's copy (`opt/ompl` of Nav2, `opt/fcl` and `opt/libccd`
+of Gazebo, `opt/qhull` of perception) shares a file with it, and a process that loads two add-ons loads each library once, from the add-on that needs it:
+
+| | Version | Used by |
+|---|---|---|
+| Boost.Iostreams, Boost.Random (`opt/moveit_boost`) | 1.83.0 (the core's version; the core's Boost has neither) | `moveit_ros_planning` (warehouse), `random_numbers`; `Boost::iostreams` and `Boost::random` CMake targets |
+| Qhull (`opt/moveit_qhull`) | 2020.2 | `geometric_shapes` (convex hulls) |
+| libccd (`opt/moveit_libccd`) | 2.1 | FCL |
+| octomap (`opt/moveit_octomap`) | 1.9.8 | `moveit_core`, FCL, `octomap_msgs` |
+| FCL (`opt/moveit_fcl`) | 0.7.0, with octomap | `moveit_core` collision checking |
+| OMPL (`opt/moveit_ompl`) | 1.7.0 (ROS jazzy's `ompl` package) | `moveit_planners_ompl` |
+| OSQP and QDLDL (`opt/moveit_osqp`) | 0.6.2 | `moveit_core`'s online signal smoothing (`osqp::osqp`, through `osqp_vendor`) |
+
+A workspace that does `find_package(ompl)`, `find_package(fcl)` or `find_package(octomap)` finds them in the add-on's prefixes (`CMAKE_PREFIX_PATH` has them: the smoke test builds a user workspace that does, and checks
+that nothing is found in Homebrew). What happens with Nav2's `opt/ompl` and Gazebo's `opt/fcl` and `opt/libccd` installed as well: see "Combined prefix" below.
+
+**Licences.** Everything is BSD, MIT or Apache-2.0 apart from what `share/licenses/moveit/NOTES.md` of the archive (`addons/moveit/LICENSE-NOTES.md`) lists: the **LGPL-2.1+** KDL-derived solver
+(`chainiksolver_vel_mimic_svd` in `libmoveit_kdl_kinematics_plugin`, a plugin library loaded at run time), the **Apache-2.0** Panda meshes whose `package.xml` says BSD, the Apache-2.0 IKFast template (no generated solver is shipped),
+and ruckig's MIT licence file (which upstream does not install). **Nothing GPL**: octomap's GPL-2.0 `octovis` and libccd's LGPL test suite are not built. Each `opt/moveit_*` has its licence texts and an `INFO` (checked by `tools/package_addon.py`), and
+the libraries are in `THIRD_PARTY_LICENSES-moveit.md`.
+
+**Patches** (`addons/moveit/patches/`):
+
+| Patch | Why |
+|---|---|
+| `srdfdom_find_boost_headers`, `geometric_shapes_link_boost_headers`, `warehouse_ros_link_boost_headers` | public headers include Boost, which Ubuntu finds in `/usr/include`; here it is the core's `opt/boost` (the `Boost::headers` target) |
+| `moveit_core_bullet_include_dir` | `#include <bullet/btBulletCollisionCommon.h>`: the core's Bullet has its headers in `include/bullet`, so its parent is added |
+| `moveit_ros_perception_no_opengl_no_openmp`, `moveit_planners_ompl_optional_openmp`, `moveit_ros_occupancy_map_monitor_no_x11` | OpenGL, OpenMP and X11 only where they exist (see above); `moveit_semantic_world` links OpenCV, which it used through a transitive dependency |
+| `moveit_ros_link_fmt_target` | `target_link_libraries(... fmt)` is a library *name* that Linux finds in `/usr/lib`; `fmt::fmt` is the CMake target |
+| `pilz_industrial_motion_planner_link_limits` | a Linux shared library may leave symbols undefined, a macOS one may not: `joint_limits_common` is linked where it is used |
+| `moveit_py_utils_macos_link_and_includes` | Python extension modules are linked with `-undefined dynamic_lookup` as Python's own are, and the build machine's Python include path no longer lands in an installed CMake file (`check_relocatable` found it) |
+| `moveit_py_join_executor_thread` | **MoveItPy crashed (SIGSEGV in `~CallbackGroup`) at the end of every script**: it spun its node on a detached thread and destroyed the node while the thread was still inside the executor; the thread is joined first |
+| `osqp_vendor_find_osqp` | `osqp_vendor` cloned OSQP from GitHub with an ExternalProject at build time; it now finds the add-on's own `opt/moveit_osqp` |
+
+**A workspace of your own.** `addons/moveit/user_workspace/moveit_user` has two nodes: `core_only` (`moveit_core` alone: it loads the Panda's URDF and SRDF, computes forward kinematics, and builds a `PlanningScene`
+in which a box collides with the arm, with FCL) and `move_group_client` (`MoveGroupInterface` plans to a named state of the Panda and executes it on a running `move_group`). The smoke test builds it as a separate colcon workspace
+against the unpacked prefix (a path with a space, no build tree of the add-on) and runs both.
+
+**Smoke checks** (`addons/moveit/smoke.sh`): the add-on, its `requires`, every package and library; every plugin (OMPL, Pilz, CHOMP, STOMP, KDL, FCL, Bullet, the ruckig smoothing adapter, `Ros2ControlManager`, ...) is registered
+and loads through pluginlib; no library links Homebrew, a build tree or an OpenMP runtime; one copy of every third-party library in a process that has loaded `moveit_core` and `move_group`; the licence files; then, with
+`move_group` and ros2_control's mock hardware on the Panda (`moveit_demo.launch.py` of the smoke test), planning and execution: a joint goal and a pose goal with OMPL (`/joint_states` ends at the goal, within 1 mm and
+2 mm), a plan around a collision object that differs from the one without it (the plan without it has 10 waypoints in collision with the object, the one around it none), a goal inside the object refused, a pose goal 3 m away refused, **Pilz LIN** (23 points; largest distance
+from the straight line 2 micrometres; the PTP plan between the same two poses leaves it by 9 mm, so the check can fail), CHOMP and STOMP, `moveit_servo` moving `panda_joint1`, MoveIt Py importing and planning,
+the Setup Assistant and the RViz MotionPlanning display starting off-screen (a window only with `--gui`), the RViz plugins registered and loadable, and the user workspace built and run (`core_only`, `move_group_client`).
 
 ### The Gazebo add-on
 
