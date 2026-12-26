@@ -1,6 +1,6 @@
 # MoveIt add-on: what is not BSD, MIT or Apache-2.0
 
-The ROS packages of this add-on say BSD, BSD-3-Clause, MIT or Apache-2.0 in their `package.xml` (55 packages: 49 BSD or BSD-3-Clause, 6 Apache-2.0, 1 MIT; each ships its licence file). The
+The ROS packages of this add-on say BSD, BSD-3-Clause, MIT or Apache-2.0 in their `package.xml`. The
 third-party libraries in `opt/moveit_*` are BSD-3-Clause (FCL, libccd, octomap, OMPL), Boost Software Licence (Boost.Iostreams, Boost.Random), Apache-2.0 (OSQP and its QDLDL) and
 the Qhull licence (a permissive licence of its own). What follows is everything below the package level that is something else, or where the declared licence and the files differ.
 Nothing of this add-on is GPL-only.

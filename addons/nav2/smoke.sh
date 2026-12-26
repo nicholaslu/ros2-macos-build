@@ -143,7 +143,8 @@ path_once() {  # path_once <planner_id>: one request to the planner server; the 
 }
 # The lifecycle manager reports active as soon as the servers are; the global costmap may still be
 # waiting for the map (the planner then answers START_OCCUPIED / NO_VALID_PATH): ask again until it answers.
-path_from() { wait_for 90 path_once "$1" || { tail -25 "$N/path.out"; return 1; }; }
+# (in seconds: one request may take up to 120 s)
+path_from() { wait_s 180 path_once "$1" || { tail -25 "$N/path.out"; return 1; }; }
 check "ros2 action send_goal /compute_path_to_pose returns a path (NavFn)" path_from GridBased
 check "... with SmacPlannerHybrid (OMPL's Reeds-Shepp)" path_from SmacHybrid
 check "... with SmacPlanner2D" path_from Smac2D
@@ -325,7 +326,9 @@ loopback_goal() {  # loopback_goal <tb3|tb4> <initial x> <initial y> <goal x> <g
   goal_once() { limit 120 ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
     "{pose: {header: {frame_id: map}, pose: {position: {x: $gx, y: $gy}, orientation: {w: 1.0}}}}" > "$N/goal_$name.out" 2>&1 \
     && grep -q 'Goal finished with status: SUCCEEDED' "$N/goal_$name.out"; }
-  if wait_for 180 pose_given && wait_for 300 lifecycle_active && wait_for 240 goal_once; then ok=0; fi
+  # In seconds (wait_s), and less than the 900 s of the launch in all: when the bring-up was aborted (the lifecycle manager lost a reply of
+  # map_server on an overloaded Mac), every goal fails, and counting rounds of up to 120 s went on for hours after the simulation was gone.
+  if wait_s 180 pose_given && wait_s 300 lifecycle_active && wait_s 300 goal_once; then ok=0; fi
   [ $ok -eq 0 ] || { grep -E 'ERROR|FATAL' "$log" | tail -6; tail -12 "$N/goal_$name.out" 2>/dev/null; }
   kill $pid 2>/dev/null; wait $pid 2>/dev/null
   pkill -f "$PREFIX/.*(component_container|loopback_simulator|robot_state_publisher|map_server|lifecycle_manager)"

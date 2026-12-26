@@ -533,7 +533,7 @@ limited to 4.1). A port of `mesh_filter` to CGL or Metal would bring them back; 
 the perception add-on has LLVM's `libomp`, and a process that loads both that and a second OpenMP runtime aborts ("OMP: Error #15"); this add-on links none (the smoke test checks that no library of it links an OpenMP runtime).
 
 **Third-party libraries**, from source into `.deps/moveit_<name>` (`addons/moveit/deps/`) and shipped as `opt/moveit_<name>`; every name starts with `moveit_` so that no other add-on's copy (`opt/ompl` of Nav2, `opt/fcl` and `opt/libccd`
-of Gazebo, `opt/qhull` of perception) shares a file with it, and a process that loads two add-ons loads each library once, from the add-on that needs it:
+of Gazebo, `opt/qhull` of perception) shares a file with it, and each add-on's libraries load their own copy:
 
 | | Version | Used by |
 |---|---|---|
