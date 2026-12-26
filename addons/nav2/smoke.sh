@@ -122,7 +122,8 @@ nav_stack() {  # starts everything in the background (stopped by the EXIT trap's
 lifecycle_active() { limit 20 ros2 service call /lifecycle_manager_navigation/is_active std_srvs/srv/Trigger 2>&1 | grep -q 'success=True'; }
 nav2_lifecycle_active() {
   nav_stack
-  if wait_for 240 lifecycle_active; then return 0; fi
+  # In seconds (wait_s): one round takes up to 20 s, and a manager that lost a reply on an overloaded Mac never gets active.
+  if wait_s 600 lifecycle_active; then return 0; fi
   echo "lifecycle_manager_navigation never reported active"; tail -25 "$N/navigation_launch.log"; return 1
 }
 check "nav2_bringup navigation_launch: lifecycle manager activates all servers (MPPI, route, docking, bt_navigator + BT plugins)" nav2_lifecycle_active
