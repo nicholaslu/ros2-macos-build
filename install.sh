@@ -308,8 +308,12 @@ else
   r="$(req ros2_macos/requirements-runtime.txt requirements-runtime.txt)" || die "no Python requirements for $tag"
 fi
 reqs=(-r "$r")
+# An add-on without a list (its archive should have one, empty if it needs nothing) does not stop the
+# install, but the user hears of it, now and at the end.
+unlisted=()
 for a in ${wanted[@]+"${wanted[@]}"}; do
-  if r="$(req "ros2_macos_addons/$a.requirements.txt" "addons/$a/requirements.txt")"; then reqs+=(-r "$r"); fi
+  if r="$(req "ros2_macos_addons/$a.requirements.txt" "addons/$a/requirements.txt")"; then reqs+=(-r "$r")
+  else unlisted+=("$a"); echo "install.sh: warning: no list of the Python packages of add-on $a" >&2; fi
 done
 if [ "$dev_tools" = 1 ]; then
   r="$(req ros2_macos/requirements-dev-tools.txt requirements-dev-tools.txt)" || die "no requirements-dev-tools.txt for $tag"
@@ -345,10 +349,17 @@ rest of it is under its own licences). Gazebo's GUI loads it only for its plotti
 is and how to remove it: $(q "$prefix/opt/qt5/share/licenses/qtcharts/NOTE")
 " ;;
 esac
+python_note=""
+if [ ${#unlisted[@]} -gt 0 ]; then python_note="
+WARNING: the Python packages of these add-ons were NOT installed: ${unlisted[*]}. Their archives have no
+list of them and it could not be fetched, so some of their Python programs may fail to start. The lists are
+addons/<name>/requirements.txt at https://github.com/$REPO/tree/$distro; install one with
+    $(q "$prefix/venv/bin/pip") install -r requirements.txt
+"; fi
 cat <<EOF
 
 ROS 2 $distro ($variant${addons[*]:+ + ${addons[*]}}, $tag) is installed in $prefix.
-$licence_note
+$licence_note$python_note
 
 Use it in a shell:
     source $(q "$prefix/activate")
