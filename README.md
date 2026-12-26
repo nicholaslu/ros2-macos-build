@@ -55,7 +55,7 @@ into `~/ros2/<distro>`, makes a venv there with the release's Python requirement
 | Option | |
 |---|---|
 | `--variant ros-base` / `desktop` / `desktop-full` | like Ubuntu's `ros-<distro>-ros-base` / `-desktop` / `-desktop-full` (default `desktop`). `desktop-full` is the desktop archive plus the `perception` and `gazebo` add-ons of the same release; a release without one of them stops it before the large download. Only Jazzy has these add-ons so far |
-| `--addon nav2` | an add-on of the same release, installed into the prefix (repeatable, not with `ros-base`; `nav2` can be added to `desktop-full`). Add-ons are built on `jazzy` only so far |
+| `--addon nav2`, `--addon moveit` | an add-on of the same release, installed into the prefix (repeatable, not with `ros-base`; they can be added to `desktop-full`). An add-on that requires another one (`nav2` and `moveit` require `ros2_control`) brings it: the installer says so, checks that the release has its archive before the large downloads start, and unpacks it first. `--addon ros2_control` alone is possible too. Add-ons are built on `jazzy` only so far |
 | `--dev-tools` | colcon, colcon-mixin, vcstool and rosdep: Ubuntu's `ros-dev-tools` |
 | `--release 20260618`, `--prefix <dir>`, `--python <python3.X>` | a given release, place, interpreter |
 | `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
@@ -124,18 +124,21 @@ only what they need and each add-on builds in its own CI job. No release has bee
 | Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on all three distros (Lyrical too) |
 | **ros-base** archive, rosdep rules for what a prefix ships (no sudo), `requirements-dev-tools.txt` | done on all three distros |
 | `install.sh` (ros-base, desktop, desktop-full, add-ons, `--dev-tools`, upgrade, uninstall) | done; it needs a published release, or archives of one given with `--from-dir` |
-| **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, ros2_control, the TurtleBot 3/4 loopback simulations; no Gazebo) | built and tested on `jazzy` only. Humble and Lyrical later |
+| **ros2_control** add-on (ros2_control and the controllers of `ros-<distro>-ros2-controllers`; required by `nav2` and `moveit`, which `install.sh` brings along) | built and tested on `jazzy` only |
+| **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, the TurtleBot 3/4 loopback simulations; no Gazebo; requires `ros2_control`) | built and tested on `jazzy` only. Humble and Lyrical later |
 | **Gazebo** Harmonic add-on (simulation, for desktop-full) | built and tested on `jazzy` only. Contains Qt Charts (GPL-3.0-only), see the licence note above |
 | **perception** add-on (PCL, for desktop-full) | built and tested on `jazzy` only |
 | `desktop-full` (desktop + `perception` + `gazebo`) | works for Jazzy through `install.sh --variant desktop-full`. Humble and Lyrical have no add-ons yet |
-| **MoveIt 2** add-on | next; uses the core's Boost, and OMPL as the Nav2 add-on builds it |
+| **MoveIt 2** add-on (`moveit_core`, `move_group`, OMPL, Pilz, CHOMP and STOMP, MoveIt Servo, MoveIt Py, the Setup Assistant, the RViz plugins, the Panda of `moveit_resources`; requires `ros2_control`) | built and tested on `jazzy` only (without OpenGL: no mesh filter, see below). Humble and Lyrical later |
 | **rmw_zenoh** add-on (Humble, Jazzy, Lyrical) | planned. Not in the core: Ubuntu's desktop does not include it either (`ros-<distro>-rmw-zenoh-cpp` is a separate package). Its build needs Rust, which stays in that add-on's CI job; select it with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` |
 
 ### Future goals
 
 - **Metal for MoveIt's mesh filter.** `moveit_ros_perception`'s mesh filter (robot
   self-filtering of depth images) renders with OpenGL and creates its context through
-  freeglut, which on macOS needs X11. The MoveIt add-on will first replace only the
+  GLEW and freeglut, which on macOS need X11. The MoveIt add-on is built without
+  them (`WITH_OPENGL=OFF`: no `mesh_filter`, no depth-image octomap updater; the
+  point-cloud updater is there). The first step back is to replace only the
   context creation with a windowless CGL context (OpenGL 2.1, the filter's
   `#version 120` shaders unchanged). A Metal implementation of the renderer and the
   depth filter is the long-term goal: it is needed on iOS, which has no OpenGL, and

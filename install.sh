@@ -9,7 +9,8 @@
 #   --variant <ros-base|desktop|desktop-full>
 #                                       default: desktop; desktop-full = desktop + the perception and
 #                                       gazebo add-ons (a release that lacks one of them stops it)
-#   --addon <name>                      also install an add-on (not with ros-base; repeatable), e.g. nav2
+#   --addon <name>                      also install an add-on (not with ros-base; repeatable), e.g. nav2;
+#                                       an add-on that requires another (nav2, moveit: ros2_control) brings it
 #   --release <YYYYMMDD[-N]>            a given release; default: the newest one of the distro
 #   --prefix <dir>                      default: ~/ros2/<distro>
 #   --python <python3.X>                the interpreter for the venv (default: searched, see below)
@@ -73,9 +74,21 @@ for a in ${addons[@]+"${addons[@]}"}; do
   case " ${chosen[*]:-} " in *" $a "*) ;; *) chosen+=("$a") ;; esac
 done
 addons=(${chosen[@]+"${chosen[@]}"})
+# The add-ons an add-on requires (the release's addons/<name>/requires.txt; install.sh runs without a checkout, and must know
+# before the download starts). They are unpacked before it. The archives' own records are checked after unpacking.
+requires_of() {   # requires_of <addon>: its required add-ons, one per word
+  case "$1" in
+    nav2|moveit) echo ros2_control ;;
+  esac
+}
 wanted=()
 [ "$variant" != desktop-full ] || wanted=(perception gazebo)
+pulled=()   # required by a chosen add-on and not chosen themselves: not the user's own choice
 for a in ${addons[@]+"${addons[@]}"}; do
+  for r in $(requires_of "$a"); do
+    case " ${wanted[*]:-} " in *" $r "*) ;; *) wanted+=("$r") ;; esac
+    case " ${addons[*]:-} " in *" $r "*) ;; *) case " ${pulled[*]:-} " in *" $r "*) ;; *) pulled+=("$r") ;; esac ;; esac
+  done
   case " ${wanted[*]:-} " in *" $a "*) ;; *) wanted+=("$a") ;; esac
 done
 prefix="${prefix:-$HOME/ros2/$distro}"
@@ -183,6 +196,11 @@ if [ -z "$release" ]; then   # --from-dir without --release: the one core archiv
 fi
 tag="release-$distro-$release"
 say "release $tag ($variant${addons[*]:+ + ${addons[*]}})"
+if [ ${#pulled[@]} -gt 0 ]; then
+  for a in ${addons[@]+"${addons[@]}"}; do
+    for r in $(requires_of "$a"); do say "add-on $a requires $r: installing $r too"; done
+  done
+fi
 
 # -- download and check ------------------------------------------------------------------------
 work="$(mktemp -d "${TMPDIR:-/tmp}/ros2-macos-install.XXXXXX")"
@@ -213,6 +231,13 @@ for p in "${parts[@]}"; do
       "desktop-full|SHA256SUMS-perception-"*|"desktop-full|SHA256SUMS-gazebo-"*)
         die "no $sums in $tag: this release lacks an add-on that desktop-full needs (perception and gazebo). Use --variant desktop" ;;
     esac
+    for r in ${pulled[@]+"${pulled[@]}"}; do
+      if [ "$sums" = "SHA256SUMS-$r-$release.txt" ]; then
+        users=""
+        for a in ${addons[@]+"${addons[@]}"}; do case " $(requires_of "$a") " in *" $r "*) users="$users $a" ;; esac; done
+        die "no $sums in $tag: the add-on$users requires $r, which this release lacks (nothing was downloaded). Use another --release"
+      fi
+    done
     die "no $sums in $tag"
   fi
   name="$(awk -v b="$base" '{ f = $2; sub(/^\*/, "", f) } f ~ "^" b "\\.tar\\." { print f; exit }' "$work/$sums")"
@@ -247,6 +272,12 @@ for a in "${archives[@]}"; do
   unpack "$a" "$stage"
 done
 [ -f "$stage/setup.bash" ] || die "the archive has no setup.bash at its top"
+# Every add-on the archives bring says which ones it requires (share/ros2_macos_addons/<name>.core): they must all be there.
+for a in ${wanted[@]+"${wanted[@]}"}; do
+  for r in $(sed -n 's/^requires=//p' "$stage/share/ros2_macos_addons/$a.core" 2>/dev/null | head -1 | tr ',' ' '); do
+    [ -f "$stage/share/ros2_macos_addons/$r.core" ] || die "the $a archive of $tag requires add-on $r, which was not installed (this install.sh does not know it: use the install.sh of that release)"
+  done
+done
 
 # -- activate script and marker -----------------------------------------------------------------
 cat > "$stage/activate" <<'EOF'
@@ -268,6 +299,7 @@ EOF
   echo "variant=$variant"
   echo "release=$release"
   echo "addons=${addons[*]:-}"
+  echo "addons_required=${pulled[*]:-}"
   echo "python=$python"
   echo "dev_tools=$dev_tools"
 } > "$stage/$MARKER"
@@ -359,7 +391,8 @@ addons/<name>/requirements.txt at https://github.com/$REPO/tree/$distro; install
 cat <<EOF
 
 ROS 2 $distro ($variant${addons[*]:+ + ${addons[*]}}, $tag) is installed in $prefix.
-$licence_note$python_note
+${pulled[*]:+Installed too, because an add-on above requires it: ${pulled[*]}.
+}$licence_note$python_note
 
 Use it in a shell:
     source $(q "$prefix/activate")
