@@ -605,7 +605,7 @@ and loads through pluginlib; no library links Homebrew, a build tree or an OpenM
 2 mm), a plan around a collision object that differs from the one without it (the plan without it has 10 waypoints in collision with the object, the one around it none), a goal inside the object refused, a pose goal 3 m away refused, **Pilz LIN** (23 points; largest distance
 from the straight line 2 micrometres; the PTP plan between the same two poses leaves it by 9 mm, so the check can fail), CHOMP and STOMP, `moveit_servo` moving `panda_joint1`, MoveIt Py importing and planning,
 a **depth camera** (`addons/moveit/depth_camera`: a made-up image of the arm, a wall and an obstacle; the arm's pixels go, the others stay, the arm's pose is free and the one in the obstacle collides with the octomap; when the arm turns away and the image stays, its old pose collides),
-the Setup Assistant and the RViz MotionPlanning display starting off-screen (a window only with `--gui`), the RViz plugins registered and loadable, and the user workspace built and run (`core_only`, `move_group_client`).
+the Setup Assistant and the RViz MotionPlanning display starting off-screen (on GitHub's runners RViz itself never gets as far as its first line, so there the RViz check is a SKIP), the RViz plugins registered and loadable, and the user workspace built and run (`core_only`, `move_group_client`).
 
 ### The Gazebo add-on
 

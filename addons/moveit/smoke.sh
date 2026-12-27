@@ -688,7 +688,23 @@ rviz_case() {
   stop_spawned
   return $ok
 }
-check "RViz loads the MotionPlanning display of moveit_ros_visualization with the Panda's configuration (off-screen) and talks to move_group" rviz_case
+RVIZ_DISPLAY="RViz loads the MotionPlanning display of moveit_ros_visualization with the Panda's configuration (off-screen) and talks to move_group"
+# On GitHub's runners RViz itself, without any add-on, waits forever before its first line (the core's own rviz2 check is --gui only for
+# that). So plain rviz2 goes first: completely silent for 60 s is the machine (SKIP). Whatever else happens, an error included, is
+# for the check to judge.
+rviz_spoke_or_left() { [ -s "$M/rviz_plain.log" ] || ! kill -0 "$1" 2>/dev/null; }
+rviz_silent() {
+  QT_QPA_PLATFORM=offscreen spawn "$M/rviz_plain.log" rviz2
+  local pid=$SPAWNED_PID silent=1
+  wait_s 60 rviz_spoke_or_left "$pid" || silent=0
+  stop_spawned
+  return $silent
+}
+if rviz_silent; then
+  skip "$RVIZ_DISPLAY" "rviz2 without any add-on display prints nothing for 60 s on this machine (seen on GitHub's runners)"
+else
+  check "$RVIZ_DISPLAY" rviz_case
+fi
 check "the RViz plugins of the add-on load (dlopen) and are registered: MotionPlanning, PlanningScene, RobotState, Trajectory" python3 -c "
 import ctypes, os, re
 from ament_index_python.resources import get_resource
