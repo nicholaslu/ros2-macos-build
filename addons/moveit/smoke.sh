@@ -178,7 +178,7 @@ PY
 
 # --- the demo stack: ros2_control with mock hardware + move_group on the Panda -----------------------------------------------------------
 cat > "$M/moveit_demo.launch.py" <<'PY'
-# What moveit_resources_panda_moveit_config's demo.launch.py starts, without RViz and the database: robot_state_publisher,
+# What moveit_resources_panda_moveit_config's demo.launch.py starts, without the database and with RViz only on request: robot_state_publisher,
 # a static world frame, ros2_control_node with mock hardware, the three spawners, move_group (OMPL, CHOMP, Pilz, STOMP) and
 # optionally moveit_servo.
 import os
@@ -217,8 +217,13 @@ def generate_launch_description():
              parameters=[servo_params, {"update_period": 0.01}, {"planning_group_name": "panda_arm"}, moveit_config.robot_description,
                          moveit_config.robot_description_semantic, moveit_config.robot_description_kinematics, moveit_config.joint_limits],
              condition=IfCondition(LaunchConfiguration("servo"))),
+        # as in demo.launch.py: the display needs the kinematics for its interactive markers
+        Node(package="rviz2", executable="rviz2", name="rviz2", output="screen", arguments=["-d", os.path.join(share, "launch", "moveit.rviz")],
+             parameters=[moveit_config.robot_description, moveit_config.robot_description_semantic, moveit_config.planning_pipelines,
+                         moveit_config.robot_description_kinematics, moveit_config.joint_limits],
+             condition=IfCondition(LaunchConfiguration("rviz"))),
     ]
-    return LaunchDescription([DeclareLaunchArgument("servo", default_value="false")] + nodes)
+    return LaunchDescription([DeclareLaunchArgument("servo", default_value="false"), DeclareLaunchArgument("rviz", default_value="false")] + nodes)
 PY
 
 # The client: everything goes through the ROS API of move_group, as a user's program does (the MoveGroup action, /apply_planning_scene,
@@ -673,38 +678,24 @@ setup_assistant_case() {
   return $ok
 }
 check "moveit_setup_assistant starts off-screen and stays up (all its plugins load)" setup_assistant_case
+# RViz needs a real window: with QT_QPA_PLATFORM=offscreen there is no NSView, and OGRE crashes a second after "OpenGl version" (on a machine
+# without accelerated OpenGL, as GitHub's runners, before it). So --gui only, like the core's own rviz2 check.
 rviz_case() {
-  # RViz with the MotionPlanning display of moveit_ros_visualization, from the Panda's rviz configuration; RViz renders off-screen
   wait_s 30 no_move_group || { echo "another move_group or controller_manager is still in the graph"; ros2 node list 2>&1 | head; return 1; }
-  spawn "$M/rviz_stack.log" ros2 launch "$M/moveit_demo.launch.py" servo:=false
-  wait_s 120 grep -q 'You can start planning now' "$M/rviz_stack.log" || { echo "stack did not start"; tail -20 "$M/rviz_stack.log"; stop_spawned; return 1; }
-  local cfgdir; cfgdir=$(ros2 pkg prefix --share moveit_resources_panda_moveit_config)
-  QT_QPA_PLATFORM=offscreen spawn "$M/rviz.log" rviz2 -d "$cfgdir/launch/moveit.rviz"
-  local ok=1
-  wait_s 90 grep -q 'OpenGl version' "$M/rviz.log" && sleep 8 && ok=0
-  grep -qiE 'Could not load|failed to load|cannot load|Library not loaded|PluginlibException|Symbol not found|Segmentation|terminate called' "$M/rviz.log" && ok=1
-  grep -q 'Loading planning scene display\|MotionPlanning\|moveit_ros_visualization' "$M/rviz.log" || true
-  [ $ok -eq 0 ] || { echo "RViz with the MotionPlanning display:"; tail -30 "$M/rviz.log"; }
+  local log="$WORK/moveit_rviz.log" ok=1
+  spawn "$log" ros2 launch "$M/moveit_demo.launch.py" servo:=false rviz:=true
+  # the display's own MoveGroupInterface says "Ready" once it is connected to move_group; then RViz must still run 8 s later
+  wait_s 150 grep -qE '^\[rviz2-.*Ready to take commands for planning group|rviz2-[0-9]+\]: process has died' "$log" && sleep 8
+  grep -q '^\[rviz2-.*Ready to take commands for planning group' "$log" && ! grep -qE 'rviz2-[0-9]+\]: process has died' "$log" && ok=0
+  # (the configuration also lists the panel of rviz_visual_tools, which ros-jazzy-moveit does not bring on Ubuntu either)
+  grep '^\[rviz2-' "$log" | grep -v 'rviz_visual_tools/RvizVisualToolsGui' |
+    grep -qiE 'Could not load|failed to load|cannot load|Library not loaded|PluginlibException|Symbol not found|terminate called|No kinematics plugins defined' && ok=1
+  [ $ok -eq 0 ] || grep 'rviz2-' "$log" | tail -30
   stop_spawned
   return $ok
 }
-RVIZ_DISPLAY="RViz loads the MotionPlanning display of moveit_ros_visualization with the Panda's configuration (off-screen) and talks to move_group"
-# On GitHub's runners RViz itself, without any add-on, waits forever before its first line (the core's own rviz2 check is --gui only for
-# that). So plain rviz2 goes first: completely silent for 60 s is the machine (SKIP). Whatever else happens, an error included, is
-# for the check to judge.
-rviz_spoke_or_left() { [ -s "$M/rviz_plain.log" ] || ! kill -0 "$1" 2>/dev/null; }
-rviz_silent() {
-  QT_QPA_PLATFORM=offscreen spawn "$M/rviz_plain.log" rviz2
-  local pid=$SPAWNED_PID silent=1
-  wait_s 60 rviz_spoke_or_left "$pid" || silent=0
-  stop_spawned
-  return $silent
-}
-if rviz_silent; then
-  skip "$RVIZ_DISPLAY" "rviz2 without any add-on display prints nothing for 60 s on this machine (seen on GitHub's runners)"
-else
-  check "$RVIZ_DISPLAY" rviz_case
-fi
+RVIZ_DISPLAY="RViz (a window opens) loads the MotionPlanning display with the Panda's configuration, connects to move_group and stays up"
+if [ "$GUI" = "--gui" ]; then check "$RVIZ_DISPLAY" rviz_case; else skip "$RVIZ_DISPLAY" "opens a window and needs accelerated OpenGL: --gui only"; fi
 check "the RViz plugins of the add-on load (dlopen) and are registered: MotionPlanning, PlanningScene, RobotState, Trajectory" python3 -c "
 import ctypes, os, re
 from ament_index_python.resources import get_resource

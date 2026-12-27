@@ -585,7 +585,7 @@ library). Each image binds to its own copy (macOS two-level namespaces), so the 
 
 **Known issue: MoveItPy at exit.** A Python script that uses `MoveItPy` and then ends normally gets SIGSEGV while Python finalizes the `moveit` modules (after all its work is done and its output printed): the crash reports show
 `~MoveItCpp` -> `~TrajectoryExecutionManager` -> `~Node` -> `~CallbackGroup` freeing memory of a plugin library that was unloaded first. `moveit_py_join_executor_thread` removed one cause (the node was destroyed under its spinning thread) but not this one.
-`move_group` and `static_transform_publisher` of the core also segfault or abort when they are stopped with SIGTERM during the same kind of teardown, so it is a general rclcpp/plugin-unloading order problem, not one of this add-on's alone. Use `os._exit(0)` after flushing, or
+`move_group`, and `rviz2` and `static_transform_publisher` of the core, also segfault or abort when they are stopped with SIGTERM during the same kind of teardown (macOS may then say that the program quit unexpectedly), so it is a general rclcpp/plugin-unloading order problem, not one of this add-on's alone. Use `os._exit(0)` after flushing, or
 `rclpy`'s shutdown and a process that is ended by the caller. The smoke test does that and reports a SKIP with this text; it is not hidden.
 
 **Build time and CI.** From scratch on a 10-core Mac that other jobs were using (load 5 to 15; 3 colcon workers with 2 compile jobs each, `nice`, so about 6 busy cores): the seven libraries 145 s, the workspace 562 s, packaging 63 s,
@@ -605,7 +605,7 @@ and loads through pluginlib; no library links Homebrew, a build tree or an OpenM
 2 mm), a plan around a collision object that differs from the one without it (the plan without it has 10 waypoints in collision with the object, the one around it none), a goal inside the object refused, a pose goal 3 m away refused, **Pilz LIN** (23 points; largest distance
 from the straight line 2 micrometres; the PTP plan between the same two poses leaves it by 9 mm, so the check can fail), CHOMP and STOMP, `moveit_servo` moving `panda_joint1`, MoveIt Py importing and planning,
 a **depth camera** (`addons/moveit/depth_camera`: a made-up image of the arm, a wall and an obstacle; the arm's pixels go, the others stay, the arm's pose is free and the one in the obstacle collides with the octomap; when the arm turns away and the image stays, its old pose collides),
-the Setup Assistant and the RViz MotionPlanning display starting off-screen (on GitHub's runners RViz itself never gets as far as its first line, so there the RViz check is a SKIP), the RViz plugins registered and loadable, and the user workspace built and run (`core_only`, `move_group_client`).
+the Setup Assistant starting off-screen, with `--gui` RViz's MotionPlanning display in a window, connected to `move_group` (RViz cannot run off-screen on macOS, nor on a machine without accelerated OpenGL such as GitHub's runners, so CI counts it as a SKIP), the RViz plugins registered and loadable, and the user workspace built and run (`core_only`, `move_group_client`).
 
 ### The Gazebo add-on
 
