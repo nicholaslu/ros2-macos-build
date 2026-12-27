@@ -14,7 +14,7 @@ cd "$CI_ROOT"
 name=""
 args=(--overlay)
 variant=desktop
-requirements=requirements-build.txt   # includes requirements-runtime.txt
+requirements=requirements-runtime.txt
 for arg in "$@"; do
   case "$arg" in
     --gui) args+=(--gui) ;;
@@ -36,15 +36,15 @@ trap 'rm -rf "$work"' EXIT
 /usr/bin/tar -xf "out/$name.tar.xz" -C "$work"
 
 # A venv of its own, as a user would make (README, "Using the prefix"), from the archive's
-# requirements file (requirements-ros-base.txt for ros-base) with the build tools too for --overlay: the smoke test's sandbox denies reading .venv, the build
+# requirements file (requirements-ros-base.txt for ros-base), with the dev tools (install.sh --dev-tools) for --overlay and rosdep: what a user has to build
+# a workspace with, not requirements-build.txt, which would hide a tool the dev tools lack. The smoke test's sandbox denies reading .venv, the build
 # environment, so that the prefix cannot lean on it.
 minor="$(python_minor)"
 "$(brew --prefix "python@$minor")/bin/python$minor" -m venv "$work/venv"
 "$work/venv/bin/python" -m pip install -q --upgrade pip
-"$work/venv/bin/python" -m pip install -q -r "$requirements" -r requirements-build-only.txt
+"$work/venv/bin/python" -m pip install -q -r "$requirements" -r requirements-dev-tools.txt
 
 tools/smoke_test.sh "$work/$name" "$work/venv" "${args[@]}"
 
-# rosdep knows what the prefix provides (tools/rosdep_test.sh): in a venv with the dev tools too.
-"$work/venv/bin/python" -m pip install -q -r requirements-dev-tools.txt
+# rosdep knows what the prefix provides (tools/rosdep_test.sh).
 tools/rosdep_test.sh "$work/$name" "$work/venv" "$variant"

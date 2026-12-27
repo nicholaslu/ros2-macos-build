@@ -189,7 +189,8 @@ if [ "$GUI" = "--gui" ]; then
       ok=0
       for _ in $(seq 16); do kill -0 $pid 2>/dev/null || { ok=1; break; }; sleep 0.5; done   # still alive after loading its panels
     fi
-    grep -qiE 'Could not load|failed to load|cannot load|Library not loaded|PluginlibException|Symbol not found' "$N/rviz_nav2.log" && ok=1
+    # (the panel's own "Failed to load plugins. Retrying...": it asks Nav2's servers, which do not run here, for their plugins' names)
+    grep -v 'nav2_rviz_selector_node' "$N/rviz_nav2.log" | grep -qiE 'Could not load|failed to load|cannot load|Library not loaded|PluginlibException|Symbol not found' && ok=1
     [ $ok -eq 0 ] || tail -30 "$N/rviz_nav2.log"
     kill -KILL $pid 2>/dev/null; pkill -f "$PREFIX/.*rviz2"; wait $pid 2>/dev/null
     return $ok

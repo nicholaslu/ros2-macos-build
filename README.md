@@ -131,7 +131,8 @@ rules and `core.info`). Both carry the Python requirements they need, so an inst
 ## Development tools
 
 `requirements-dev-tools.txt` is what Ubuntu's `ros-dev-tools` installs: `colcon-common-extensions`,
-`colcon-mixin`, `vcstool`, `rosdep` (with `rosdistro`, `rospkg`), pinned like the other files and
+`colcon-mixin`, `vcstool`, `rosdep` (with `rosdistro`, `rospkg`), and `cmake` (on Ubuntu a dependency of ROS' own
+packages), pinned like the other files and
 agreeing with `requirements-build.txt` (`tools/check_requirements.py` checks that, and that
 `requirements-ros-base.txt` keeps only packages of `requirements-runtime.txt`, with its pins).
 `requirements-build-only.txt` is the build tools without the run-time packages: a workspace on the ros-base prefix
@@ -253,12 +254,13 @@ GitHub documents no display or GPU for these runners.
 | Third-party libraries come from Homebrew | built from source into `opt/<name>` (above), referenced through `@rpath` |
 | Python entry points have the build venv's absolute shebang; `setup.*` try the build venv's Python first | shebangs rewritten to `#!/usr/bin/env python3`; the build Python cleared from `setup.*` |
 | Qt plugins are found through Qt's compiled-in prefix | `ros2_macos_runtime` sets `QT_PLUGIN_PATH` to `opt/qt5/plugins` |
-| CMake and pkg-config files carry build-machine paths | `package.py` rewrites them relative to the file (`${CMAKE_CURRENT_LIST_DIR}`, `${pcfiledir}`) |
+| CMake and pkg-config files carry build-machine paths | `package.py` rewrites them relative to the file (`${CMAKE_CURRENT_LIST_DIR}`, `${pcfiledir}`), and takes out the paths into the SDK of the Xcode it was built with (CMake refuses a target whose include directory does not exist, and a user's Xcode is elsewhere) |
 | Workspaces built on the prefix rely on `DYLD_LIBRARY_PATH` too | an `ament_cmake_core` extras hook gives their installed binaries rpaths (`CMAKE_INSTALL_RPATH_USE_LINK_PATH` plus their own `lib/`) |
 
 `tools/check_relocatable.py` fails on any absolute or unresolvable dependency,
 non-relative rpath, Python runtime link, non-Python code linking a library that
-needs the interpreter, bad signature, or absolute path in a file used at run time.
+needs the interpreter, bad signature, absolute path in a file used at run time, or path
+into the build machine's SDK in a CMake or pkg-config file.
 `tools/smoke_test.sh` runs the prefix under `sandbox-exec` with Homebrew (except
 the venv's Python), the build tree and other ROS installs unreadable.
 

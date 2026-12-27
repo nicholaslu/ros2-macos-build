@@ -96,7 +96,7 @@ see "Add-ons" in the \`${DISTRO}\` branch's README. Its Python packages go into 
 
 All add-ons can be unpacked into one prefix, in either order, and removed in either order, except that an add-on which requires another
 (\`nav2\` and \`moveit\`: \`ros2_control\`; \`ros2-macos-addon list\` says so) is unpacked after it and removed before it (\`remove\` refuses otherwise). Core + \`gazebo\` + \`perception\` covers
-Ubuntu's \`ros-${DISTRO}-desktop-full\`, except for its metapackages). **Licence note for \`gazebo\`:** the \`gazebo\` add-on contains Qt Charts 5.15, which is GPL-3.0-only
+Ubuntu's \`ros-${DISTRO}-desktop-full\`, except for its metapackages. **Licence note for \`gazebo\`:** the \`gazebo\` add-on contains Qt Charts 5.15, which is GPL-3.0-only
   (no LGPL option; the rest of the add-on is under its own licences). Gazebo's GUI loads it only when a plotting panel is
   opened; whoever does not want it can delete its files, which are listed in the archive in
   \`opt/qt5/share/licenses/qtcharts/NOTE\` (only those two panels stop working).

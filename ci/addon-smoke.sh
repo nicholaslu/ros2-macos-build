@@ -32,7 +32,8 @@ mkdir -p "$work"
 trap 'rm -rf "$base"' EXIT
 /usr/bin/tar -xf "$core_archive" -C "$work"
 prefix="$(ls -d "$work"/*/ | head -1)"
-requirements=(-r requirements-build.txt)
+# what a user has to build a workspace with (install.sh --dev-tools), not requirements-build.txt, which would hide a tool the dev tools lack
+requirements=(-r requirements-runtime.txt -r requirements-dev-tools.txt)
 for r in "${order[@]}"; do
   /usr/bin/tar -xf "out/$(addon_archive "$r").tar.xz" -C "$work"
   # (an archive built before add-ons shipped their Python requirements has no list: nothing to install for it)
@@ -54,9 +55,8 @@ minor="$(python_minor)"
 
 tools/smoke_test.sh "${prefix%/}" "$base/venv" "${args[@]}"
 
-# rosdep knows what the add-on provides (tools/rosdep_test.sh --addon): a venv with the dev tools too. It removes the add-on at its end,
+# rosdep knows what the add-on provides (tools/rosdep_test.sh --addon). It removes the add-on at its end,
 # so it comes last (the prefix is deleted afterwards).
-"$base/venv/bin/python" -m pip install -q -r requirements-dev-tools.txt
 # rosdep_test.sh removes the add-ons one after the other, in this order: those that require others first (reverse of the unpack order)
 rosdep_args=()
 for ((i = ${#order[@]} - 1; i >= 0; i--)); do rosdep_args+=(--addon "${order[i]}"); done

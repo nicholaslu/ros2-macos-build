@@ -76,6 +76,36 @@ def log(*args):
     print(*args, flush=True)
 
 
+# The SDK of the Xcode (or Command Line Tools) the build ran with, wherever that is installed: GitHub's runners have
+# /Applications/Xcode_26.6.app, a user has another. Matched by shape, not by $SDKROOT: CMake may have resolved a link.
+SDK_PATH = (r"(?:/Applications/[^/;\"'<>$]+\.app/Contents/Developer/Platforms/MacOSX\.platform/Developer|/Library/Developer/CommandLineTools)"
+            r"/SDKs/MacOSX[0-9.]*\.sdk")
+
+
+def drop_sdk_paths(text, pc=False):
+    """Take the build machine's SDK out of a CMake (or, pc=True, pkg-config) file. The compiler searches the SDK by itself,
+    so an include directory in it is dropped from its list; a library or framework in it becomes `z` / `-lz` or
+    `-framework X`. CMake refuses a target whose include directory does not exist, so one such path makes every
+    package that uses the target fail to configure."""
+    if pc:
+        text = re.sub(r"[ \t]*-[IF]\s*" + SDK_PATH + r"[^\s;\"]*", "", text)
+        text = re.sub(SDK_PATH + r"/usr/lib/lib([\w+.-]+?)\.(?:tbd|dylib)", r"-l\1", text)
+        return re.sub(SDK_PATH + r"/System/Library/Frameworks/(\w+)\.framework(?![\w/])", r"-framework \1", text)
+    text = re.sub(SDK_PATH + r"/usr/lib/lib([\w+.-]+?)\.(?:tbd|dylib)", r"\1", text)
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not re.search(SDK_PATH, line):
+            continue
+        if "INCLUDE_DIR" in line.upper():
+            item = SDK_PATH + r"(?:/usr/include|/System/Library/Frameworks/\w+\.framework(?:/(?:Versions/\w+/)?Headers)?)/?(?=[;\"\s)])"
+            line = re.sub(r";" + item, "", line)               # any item but the first of its list
+            line = re.sub(r"(?<=[\"\s(])" + item + r";?", "", line)   # the first, or the only one
+        else:
+            line = re.sub(SDK_PATH + r"/System/Library/Frameworks/(\w+)\.framework(?:/\1)?(?=[;\">\s)])", r"-framework \1", line)
+        lines[i] = line
+    return "\n".join(lines)
+
+
 def write_third_party(out, name, rows, vendors, filename="THIRD_PARTY_LICENSES.md", addon=None, notes=()):
     """THIRD_PARTY_LICENSES.md: what the prefix ships from other projects and where the texts are.
     For an add-on (addon=<name>), THIRD_PARTY_LICENSES-<name>.md lists what that add-on adds."""
@@ -654,7 +684,8 @@ class Packager:
         CMake files get the install prefix as ${CMAKE_CURRENT_LIST_DIR}/<relative>.
         A .pc file gets prefix=${pcfiledir}/<relative> and ${prefix} wherever its
         old prefix value appeared (some point into the build tree, e.g. the
-        vendored google benchmark).
+        vendored google benchmark). Both lose the paths into the SDK they were built with
+        (drop_sdk_paths); tools/check_relocatable.py fails if one is left.
         """
         count = 0
         for dirpath, _, names in os.walk(self.out):
@@ -684,6 +715,7 @@ class Packager:
                 # Longest first: a dependency prefix may lie under the source tree.
                 for src, dst in sorted(self.path_map, key=lambda m: -len(m[0])):
                     new = new.replace(src, var + os.path.relpath(dst, dirpath))
+                new = drop_sdk_paths(new, pc=name.endswith(".pc"))
                 if new != text:
                     with open(path, "w", encoding="utf-8") as f:
                         f.write(new)

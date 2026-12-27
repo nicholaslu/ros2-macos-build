@@ -20,10 +20,16 @@ fails. Reported only: build-time files (CMake config, pkg-config, headers), and
 the prefix colcon/ament bake into setup.sh/package.sh/*.ps1 for POSIX sh and
 PowerShell, which cannot locate a sourced file (setup.bash/zsh do not use it).
 
+CMake and pkg-config files must not name the SDK of the Xcode they were built with
+either: these fail, because on a Mac whose Xcode is elsewhere CMake refuses a target
+with such an include directory (tools/package.py takes the paths out: drop_sdk_paths).
+A build and a test on the same machine, or on two GitHub runners, do not notice.
+
 Exit status 1 if anything run-time fails.
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -31,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import macho  # noqa: E402
+import package  # noqa: E402
 
 # Defaults colcon/ament bake into scripts for shells that cannot locate the file
 # being sourced (POSIX sh) and for PowerShell. setup.bash/setup.zsh locate
@@ -136,6 +143,8 @@ def main():
 
     runtime, buildtime, fallback = defaultdict(list), defaultdict(list), defaultdict(list)
     machos_set = set(machos)
+    sdk = re.compile(package.SDK_PATH.encode())
+    sdk_files = []
     for dirpath, _, names in os.walk(prefix):
         for name in names:
             path = os.path.join(dirpath, name)
@@ -143,6 +152,8 @@ def main():
                 continue
             with open(path, "rb") as f:
                 data = f.read()
+            if name.endswith((".cmake", ".pc")) and sdk.search(data):
+                sdk_files.append(path[len(prefix) + 1:])
             hits = [s for s in forbid if s.encode() in data]
             if not hits:
                 continue
@@ -161,7 +172,10 @@ def main():
             print(f"  {s}: {len(files)}")
             for f in files[:12 if label == "run-time" else 5]:
                 print(f"    {f}")
-    sys.exit(1 if bad or runtime else 0)
+    print(f"CMake/pkg-config files with a path into the build machine's SDK: {len(sdk_files)}")
+    for f in sorted(sdk_files):
+        print(f"  {f}")
+    sys.exit(1 if bad or runtime or sdk_files else 0)
 
 
 if __name__ == "__main__":
