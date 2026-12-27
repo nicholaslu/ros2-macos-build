@@ -38,11 +38,10 @@ The repository needs Settings > Actions > General > Workflow permissions >
 
 ## Install
 
-Most people will want a [release](../../releases) rather than a build, **but no release has been
-published yet**: until the first one is, the command below finds nothing to download (build as
-described under "Building", or try the installer on archives you have with `--from-dir`). One
-command, no sudo and no Homebrew (it needs a CPython of the distro's version: 3.10 for Humble,
-3.12 for Jazzy, 3.14 for Lyrical, from python.org, Homebrew or uv):
+Most people will want a [release](../../releases) rather than a build. **Jazzy** has one, with all
+its add-ons; Humble and Lyrical have none yet (build them as described under "Building"). One
+command, no sudo and no Homebrew (it needs a CPython of the distro's version, for Jazzy 3.12, from
+python.org, Homebrew or uv):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nicholaslu/ros2-macos-build/main/install.sh | bash -s -- --distro jazzy
@@ -56,7 +55,7 @@ into `~/ros2/<distro>`, makes a venv there with the release's Python requirement
 |---|---|
 | `--variant ros-base` / `desktop` / `desktop-full` | like Ubuntu's `ros-<distro>-ros-base` / `-desktop` / `-desktop-full` (default `desktop`). `desktop-full` is the desktop archive plus the `perception` and `gazebo` add-ons of the same release; a release without one of them stops it before the large download. Only Jazzy has these add-ons so far |
 | `--addon nav2`, `--addon moveit` | an add-on of the same release, installed into the prefix (repeatable, not with `ros-base`; they can be added to `desktop-full`). An add-on that requires another one (`nav2` and `moveit` require `ros2_control`) brings it: the installer says so, checks that the release has its archive before the large downloads start, and unpacks it first. `--addon ros2_control` alone is possible too. Add-ons are built on `jazzy` only so far |
-| `--dev-tools` | colcon, colcon-mixin, vcstool and rosdep: Ubuntu's `ros-dev-tools` |
+| `--dev-tools` | colcon, colcon-mixin, vcstool and rosdep: Ubuntu's `ros-dev-tools`, and `cmake` to build C++ packages with (the compiler comes from Xcode or its Command Line Tools: `xcode-select --install`). It also sets up rosdep for this install, in `~/.ros/rosdep` (the only thing written outside the install's own directory; an existing rosdep cache there is replaced), which downloads rosdep's index and can take several minutes |
 | `--release 20260618`, `--prefix <dir>`, `--python <python3.X>` | a given release, place, interpreter |
 | `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
 
@@ -75,7 +74,7 @@ Finder already? `xattr -dr com.apple.quarantine <prefix>` clears the flag.
 shasum -a 256 -c SHA256SUMS.txt
 tar -xf ros2-jazzy-20260618-macos-arm64.tar.xz
 python3.12 -m venv ~/ros2-venv                       # 3.10 for Humble, 3.14 for Lyrical
-~/ros2-venv/bin/pip install -r requirements-runtime.txt   # from the distro's branch
+~/ros2-venv/bin/pip install -r ros2-jazzy-20260618-macos-arm64/share/ros2_macos/requirements-runtime.txt
 source ~/ros2-venv/bin/activate
 source ros2-jazzy-20260618-macos-arm64/setup.bash
 ```
@@ -117,13 +116,14 @@ The targets are Ubuntu's three tiers: `ros-base` and `desktop` as archives of th
 `install.sh`. Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are
 **add-ons**: separate archives in the same release, built against that exact core and
 unpacked into it (the way apt installs into `/opt/ros/<distro>`), so a user downloads
-only what they need and each add-on builds in its own CI job. No release has been published yet.
+only what they need and each add-on builds in its own CI job. The first release is Jazzy's,
+[`release-jazzy-20260618`](../../releases/tag/release-jazzy-20260618).
 
 | Item | Status |
 |---|---|
 | Ubuntu `desktop` gap, plus the non-PCL part of `perception` (image_pipeline, image_transport_plugins, joy, teleop, xacro, ...) | done on all three distros (Lyrical too) |
 | **ros-base** archive, rosdep rules for what a prefix ships (no sudo), `requirements-dev-tools.txt` | done on all three distros |
-| `install.sh` (ros-base, desktop, desktop-full, add-ons, `--dev-tools`, upgrade, uninstall) | done; it needs a published release, or archives of one given with `--from-dir` |
+| `install.sh` (ros-base, desktop, desktop-full, add-ons, `--dev-tools`, upgrade, uninstall) | done; it needs a published release (Jazzy so far), or archives of one given with `--from-dir` |
 | **ros2_control** add-on (ros2_control and the controllers of `ros-<distro>-ros2-controllers`; required by `nav2` and `moveit`, which `install.sh` brings along) | built and tested on `jazzy` only |
 | **Nav2** add-on (navigation2, nav2_bringup, slam_toolbox, robot_localization, the TurtleBot 3/4 loopback simulations; no Gazebo; requires `ros2_control`) | built and tested on `jazzy` only. Humble and Lyrical later |
 | **Gazebo** Harmonic add-on (simulation, for desktop-full) | built and tested on `jazzy` only. Contains Qt Charts (GPL-3.0-only), see the licence note above |

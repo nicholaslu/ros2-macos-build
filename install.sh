@@ -14,7 +14,7 @@
 #   --release <YYYYMMDD[-N]>            a given release; default: the newest one of the distro
 #   --prefix <dir>                      default: ~/ros2/<distro>
 #   --python <python3.X>                the interpreter for the venv (default: searched, see below)
-#   --dev-tools                         also colcon, colcon-mixin, vcstool and rosdep (Ubuntu's ros-dev-tools)
+#   --dev-tools                         also colcon, colcon-mixin, vcstool and rosdep (Ubuntu's ros-dev-tools), and cmake
 #   --from-dir <dir>                    take the archives and SHA256SUMS files from <dir>, not GitHub
 #   --upgrade                           replace an existing install at --prefix (same distro)
 #   --uninstall                         remove the install at --prefix
@@ -24,7 +24,9 @@
 # SHA256SUMS, unpacks them into --prefix, makes a Python venv in <prefix>/venv from a CPython of the
 # distro's minor version (Humble 3.10, Jazzy 3.12, Lyrical 3.14) with the archive's Python
 # requirements, and writes <prefix>/activate. Nothing outside --prefix is changed: no sudo, no
-# Homebrew, no shell start-up file edits (it prints the line to add).
+# Homebrew, no shell start-up file edits (it prints the line to add). The one exception is
+# --dev-tools, which sets up rosdep for this install in ~/.ros/rosdep (ros2-macos-rosdep-init);
+# --uninstall takes that back.
 set -euo pipefail
 
 REPO="nicholaslu/ros2-macos-build"
@@ -108,8 +110,15 @@ confirm() {   # confirm <question>
 if [ "$uninstall" = 1 ]; then
   [ -f "$prefix/$MARKER" ] || die "$prefix is not an install made by install.sh (no $MARKER); not removing it"
   confirm "Remove $prefix and everything in it?"
+  # What ros2-macos-rosdep-init (--dev-tools) wrote for this prefix: rosdep's source list, and the
+  # index of rosdep's cache made from it, which would go on saying that the prefix provides its keys.
+  # Files that name another prefix, or none, are left alone. (The path as a URL: see that script.)
+  url="file://$(cd "$prefix" && pwd -P | sed -e 's/%/%25/g' -e 's/ /%20/g' -e 's/#/%23/g' -e 's/?/%3F/g')/share/ros2_macos/rosdep/"
   rm -rf "${prefix:?}"
   say "removed $prefix"
+  for f in "$HOME/.ros/rosdep/sources.list.d/10-ros2-macos.list" "$HOME/.ros/rosdep/sources.cache/index"; do
+    if grep -F -q "$url" "$f" 2>/dev/null; then rm -f "$f"; say "removed $f (rosdep's setup for it)"; fi
+  done
   exit 0
 fi
 
@@ -350,6 +359,9 @@ done
 if [ "$dev_tools" = 1 ]; then
   r="$(req ros2_macos/requirements-dev-tools.txt requirements-dev-tools.txt)" || die "no requirements-dev-tools.txt for $tag"
   reqs+=(-r "$r")
+  # colcon builds C and C++ packages with cmake, which neither macOS nor the Command Line Tools have (on Ubuntu ROS'
+  # own packages bring it). The lists of the first releases lack it: the version all distros are built with.
+  grep -q '^cmake' "$r" || reqs+=("cmake==3.31.6")
 fi
 say "installing the Python packages"
 "$VPY" -m pip install -q --disable-pip-version-check "${reqs[@]}"
@@ -357,7 +369,7 @@ say "installing the Python packages"
 # -- rosdep ------------------------------------------------------------------------------------
 if [ "$dev_tools" = 1 ]; then
   if [ -x "$prefix/bin/ros2-macos-rosdep-init" ]; then
-    say "setting up rosdep (no sudo)"
+    say "setting up rosdep in ~/.ros/rosdep (no sudo; it downloads its index, which can take several minutes)"
     bash -c '. "$1/activate" && ros2-macos-rosdep-init' _ "$prefix" \
       || echo "note: rosdep setup failed; run 'ros2-macos-rosdep-init' after 'source $prefix/activate'"
   else
