@@ -88,7 +88,6 @@ see "Add-ons" in the \`${DISTRO}\` branch's README. Its Python packages go into 
 - \`moveit\`: MoveIt 2 (\`moveit_core\`, \`move_group\`, OMPL, Pilz, CHOMP and STOMP planners, KDL and cached IK, MoveIt Servo, MoveIt Py, the hybrid planner,
   the Setup Assistant and the RViz plugins), the Panda of \`moveit_resources\`, and the packages it needs that the core and \`ros2_control\` lack (MoveIt's
   message packages, srdfdom, geometric_shapes, ruckig, warehouse_ros with SQLite, ...), with FCL, OMPL, octomap and OSQP built from source. **Requires \`ros2_control\`.**
-  Without OpenGL: no \`mesh_filter\` and no depth-image octomap updater.
 - \`gazebo\`: Gazebo Harmonic (the \`gz_*_vendor\` packages) and \`ros_gz\` (\`ros_gz_sim\`, \`ros_gz_bridge\`, \`ros_gz_image\`,
   \`ros_gz_interfaces\`), rendering with Ogre-next on Metal.
 - \`perception\`: PCL ${pcl} with VTK (Cocoa and OpenGL, with Qt support), OpenMP (LLVM's runtime), FLANN and Qhull, and the PCL

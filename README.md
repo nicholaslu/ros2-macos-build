@@ -523,13 +523,18 @@ repository except the test-only ones):
 - **moveit_resources** 3.1.0: `moveit_resources_panda_description` and `moveit_resources_panda_moveit_config` only (what MoveIt's own tutorials and the smoke test use). Left out: PR2 (48 MB), Fanuc, the dual-arm Panda and the metapackage.
 
 **Left out, and why.** `moveit_setup_simulation` (the Setup Assistant's Gazebo step; Ubuntu's `ros-jazzy-moveit-setup-assistant` does not contain it either), the test-only packages (`pilz_industrial_motion_planner_testutils`,
-the PRBT test configurations, `moveit_ros/tests`). **Without OpenGL**: `moveit_ros_perception` is built with `WITH_OPENGL=OFF`, so `mesh_filter` and the depth-image octomap updater (`DepthImageOctomapUpdater`) are not built;
-the point-cloud octomap updater is. `mesh_filter` renders the robot's meshes with OpenGL through GLEW and (Free)GLUT to mask them out of a depth image, and the core has neither library (macOS has OpenGL and GLUT frameworks, not GLEW, and its OpenGL is deprecated and
-limited to 4.1). A port of `mesh_filter` to CGL or Metal would bring them back; nothing else of MoveIt depends on them.
+the PRBT test configurations, `moveit_ros/tests`). Nothing of Ubuntu's `ros-jazzy-moveit` is missing.
+
+**Depth cameras.** Both octomap updaters are in: from point clouds (`PointCloudOctomapUpdater`, on the CPU) and from depth images (`DepthImageOctomapUpdater`). The latter uses `mesh_filter`, which draws the robot with OpenGL to take it out of the image.
+Upstream opens a hidden window for that through FreeGLUT, which needs X11 on macOS. Here (`moveit_ros_perception_cgl_optional_openmp`) it makes a windowless CGL context instead, OpenGL 2.1 of the system, without FreeGLUT, GLEW or X11; the shaders and the
+drawing are upstream's, unchanged. Upstream's own `mesh_filter_test` (disabled there; 24 cases, every pixel against a computed ground truth, `float` and 16-bit images) passes; it was run by hand, the smoke test has an end-to-end check with `move_group`. Apple has
+deprecated OpenGL but still ships it; without any OpenGL renderer `move_group` ends with "Unable to create an OpenGL context" when a depth-image updater is configured, and only then.
+Two things in MoveIt 2.12.4 itself, the same on Ubuntu and left as they are: `near_clipping_plane_distance`, `far_clipping_plane_distance`, `shadow_threshold`, `padding_scale` and `padding_offset` of a `DepthImageOctomapUpdater` **have no effect**
+(the updater hands them to the filter before it reads the parameters: 0.3 m, 5 m, 0.04 m, 0 and 0.02 m always apply); and `move_group` always runs in its debug mode, so the filtered image topic carries each image twice, as `32FC1` and as `16UC1`.
 
 **OpenMP.** Only `moveit_ros_perception` and `moveit_planners_ompl` ask for OpenMP (`find_package(OpenMP REQUIRED)`), and the only `#pragma omp` in the whole moveit2 repository is an `omp sections` in
 `lazy_free_space_updater.cpp` that is outside a `parallel` region (it runs on one thread with or without OpenMP); in `shape_mask.cpp` it is commented out; `ompl_interface` only links the flags. So MoveIt is **built without OpenMP**
-(`moveit_ros_perception_no_opengl_no_openmp`, `moveit_planners_ompl_optional_openmp`): there is no runtime cost, because there is no parallel region, and nothing for a user to get wrong:
+(`moveit_ros_perception_cgl_optional_openmp`, `moveit_planners_ompl_optional_openmp`): there is no runtime cost, because there is no parallel region, and nothing for a user to get wrong:
 the perception add-on has LLVM's `libomp`, and a process that loads both that and a second OpenMP runtime aborts ("OMP: Error #15"); this add-on links none (the smoke test checks that no library of it links an OpenMP runtime).
 
 **Third-party libraries**, from source into `.deps/moveit_<name>` (`addons/moveit/deps/`) and shipped as `opt/moveit_<name>`; every name starts with `moveit_` so that no other add-on's copy (`opt/ompl` of Nav2, `opt/fcl` and `opt/libccd`
@@ -570,7 +575,8 @@ library). Each image binds to its own copy (macOS two-level namespaces), so the 
 |---|---|
 | `srdfdom_find_boost_headers`, `geometric_shapes_link_boost_headers`, `warehouse_ros_link_boost_headers` | public headers include Boost, which Ubuntu finds in `/usr/include`; here it is the core's `opt/boost` (the `Boost::headers` target) |
 | `moveit_core_bullet_include_dir` | `#include <bullet/btBulletCollisionCommon.h>`: the core's Bullet has its headers in `include/bullet`, so its parent is added |
-| `moveit_ros_perception_no_opengl_no_openmp`, `moveit_planners_ompl_optional_openmp`, `moveit_ros_occupancy_map_monitor_no_x11` | OpenGL, OpenMP and X11 only where they exist (see above); `moveit_semantic_world` links OpenCV, which it used through a transitive dependency |
+| `moveit_ros_perception_cgl_optional_openmp` | `mesh_filter` with a windowless CGL context instead of FreeGLUT, GLEW and X11 (see "Depth cameras"); OpenMP only where it exists; `moveit_semantic_world` links OpenCV, which it used through a transitive dependency |
+| `moveit_planners_ompl_optional_openmp`, `moveit_ros_occupancy_map_monitor_no_x11` | OpenMP and X11 only where they exist |
 | `moveit_ros_link_fmt_target` | `target_link_libraries(... fmt)` is a library *name* that Linux finds in `/usr/lib`; `fmt::fmt` is the CMake target |
 | `pilz_industrial_motion_planner_link_limits` | a Linux shared library may leave symbols undefined, a macOS one may not: `joint_limits_common` is linked where it is used |
 | `moveit_py_utils_macos_link_and_includes` | Python extension modules are linked with `-undefined dynamic_lookup` as Python's own are, and the build machine's Python include path no longer lands in an installed CMake file (`check_relocatable` found it) |
@@ -598,6 +604,7 @@ and loads through pluginlib; no library links Homebrew, a build tree or an OpenM
 `move_group` and ros2_control's mock hardware on the Panda (`moveit_demo.launch.py` of the smoke test), planning and execution: a joint goal and a pose goal with OMPL (`/joint_states` ends at the goal, within 1 mm and
 2 mm), a plan around a collision object that differs from the one without it (the plan without it has 10 waypoints in collision with the object, the one around it none), a goal inside the object refused, a pose goal 3 m away refused, **Pilz LIN** (23 points; largest distance
 from the straight line 2 micrometres; the PTP plan between the same two poses leaves it by 9 mm, so the check can fail), CHOMP and STOMP, `moveit_servo` moving `panda_joint1`, MoveIt Py importing and planning,
+a **depth camera** (`addons/moveit/depth_camera`: a made-up image of the arm, a wall and an obstacle; the arm's pixels go, the others stay, the arm's pose is free and the one in the obstacle collides with the octomap; when the arm turns away and the image stays, its old pose collides),
 the Setup Assistant and the RViz MotionPlanning display starting off-screen (a window only with `--gui`), the RViz plugins registered and loadable, and the user workspace built and run (`core_only`, `move_group_client`).
 
 ### The Gazebo add-on

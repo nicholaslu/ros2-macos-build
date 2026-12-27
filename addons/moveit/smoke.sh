@@ -148,7 +148,8 @@ for k, v in sorted(found.items()):
     print("  %s: %d classes" % (k, len(v)))
 need = {"OMPL": "ompl_interface/OMPLPlanner", "Pilz": "pilz_industrial_motion_planner/CommandPlanner", "CHOMP": "chomp_interface/CHOMPPlanner",
         "STOMP": "stomp_moveit/StompPlanner", "KDL kinematics": "kdl_kinematics_plugin/KDLKinematicsPlugin", "Ruckig smoothing": "default_planning_response_adapters/AddRuckigTrajectorySmoothing",
-        "FCL collision": "FCL", "Bullet collision": "Bullet", "ros2_control controller manager": "moveit_ros_control_interface/Ros2ControlManager"}
+        "FCL collision": "FCL", "Bullet collision": "Bullet", "ros2_control controller manager": "moveit_ros_control_interface/Ros2ControlManager",
+        "octomap from point clouds": "occupancy_map_monitor/PointCloudOctomapUpdater", "octomap from depth images": "occupancy_map_monitor/DepthImageOctomapUpdater"}
 allnames = {n for v in found.values() for _, n in v}
 for what, cls in need.items():
     if cls not in allnames:
@@ -635,6 +636,30 @@ import moveit.core.robot_state, moveit.core.robot_model, moveit.core.planning_sc
 print('imported')"
 check "moveit_py: MoveItPy loads the Panda, plans to a joint goal and the last point is the goal (the script leaves with os._exit)" moveit_py_case
 skip "moveit_py: the interpreter exits normally after using MoveItPy" "KNOWN ISSUE: a script that ends normally gets SIGSEGV while Python finalizes the moveit modules (after all its work is done): the plugin libraries (class_loader) are unloaded before objects of theirs are destroyed. Pinning the library of the controller plugin moves the crash but does not remove it. End scripts with os._exit(0). See the README."
+
+# --- a depth camera: mesh_filter (OpenGL in a windowless CGL context) takes the robot out of the image, the rest becomes the octomap ----------
+depth_camera_case() {
+  wait_s 30 no_move_group || { echo "another move_group or controller_manager is still in the graph"; ros2 node list 2>&1 | head; return 1; }
+  spawn "$M/depth_stack.log" ros2 launch "$ROOT/addons/moveit/depth_camera/move_group.launch.py"
+  local rc=0
+  limit 300 python3 "$ROOT/addons/moveit/depth_camera/check.py" > "$M/depth_camera.log" 2>&1 || rc=$?
+  stop_spawned
+  if [ $rc -ne 0 ]; then echo "-- move_group log"; tail -8 "$M/depth_stack.log"; echo "step: check.py exit $rc"; fi
+  tail -8 "$M/depth_camera.log"
+  return $rc
+}
+DEPTH_CAMERA="depth camera: mesh_filter removes the arm from the image and nothing else, the octomap has the obstacle and not the arm (and has it when the arm is elsewhere)"
+# a machine without any OpenGL 2.1 renderer cannot make the context (the attributes are those of the filter: legacy profile, 24-bit colour and depth, 8-bit alpha)
+if limit 60 python3 -c "
+import ctypes, sys
+gl = ctypes.CDLL('/System/Library/Frameworks/OpenGL.framework/OpenGL')
+fmt, n, ctx = ctypes.c_void_p(), ctypes.c_int(), ctypes.c_void_p()
+attributes = (ctypes.c_int * 10)(99, 0x1000, 8, 24, 11, 8, 12, 24, 96, 0)
+sys.exit(0 if gl.CGLChoosePixelFormat(attributes, ctypes.byref(fmt), ctypes.byref(n)) == 0 and fmt.value and gl.CGLCreateContext(fmt, None, ctypes.byref(ctx)) == 0 else 3)"; then
+  check "$DEPTH_CAMERA" depth_camera_case
+else
+  skip "$DEPTH_CAMERA" "no OpenGL 2.1 renderer on this machine"
+fi
 
 # --- tools that open windows: off-screen ---------------------------------------------------------------------------------------------
 setup_assistant_case() {

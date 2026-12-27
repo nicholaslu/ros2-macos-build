@@ -1,0 +1,256 @@
+diff --git a/src/ros-planning/moveit2/moveit_ros/perception/CMakeLists.txt b/src/ros-planning/moveit2/moveit_ros/perception/CMakeLists.txt
+index 0452e04..28861e2 100644
+--- a/src/ros-planning/moveit2/moveit_ros/perception/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_ros/perception/CMakeLists.txt
+@@ -12,14 +12,14 @@ if(WITH_OPENGL)
+   if(POLICY CMP0072)
+     cmake_policy(SET CMP0072 NEW)
+   endif()
+-  find_package(OpenGL REQUIRED)
+-  find_package(GLEW REQUIRED)
+-
+-  set(GL_LIBS ${GL_LIBS} ${OPENGL_LIBRARIES})
+   if(APPLE)
+-    find_package(FreeGLUT REQUIRED)
+-    set(SYSTEM_GL_LIBRARIES ${GLEW_LIBRARIES} GLEW::GLEW FreeGLUT::freeglut)
++    # The system's OpenGL and GLU, with a windowless CGL context (mesh_filter/src/gl_renderer.cpp): no GLEW, and no FreeGLUT, which
++    # needs X11 here. As a linker flag, not as ${OPENGL_LIBRARIES}: that is a path into this machine's SDK, and it is exported.
++    set(GL_LIBS "-framework OpenGL")
+   else()
++    find_package(OpenGL REQUIRED)
++    find_package(GLEW REQUIRED)
++    set(GL_LIBS ${GL_LIBS} ${OPENGL_LIBRARIES})
+     find_package(GLUT REQUIRED)
+     if(WIN32)
+       set(SYSTEM_GL_LIBRARIES GLEW::glew GLUT::GLUT)
+@@ -32,10 +32,6 @@ if(WITH_OPENGL)
+   set(SYSTEM_GL_INCLUDE_DIRS ${GLEW_INCLUDE_DIR} ${GLUT_INCLUDE_DIR})
+ endif()
+ 
+-if(APPLE)
+-  find_package(X11 REQUIRED)
+-endif()
+-
+ find_package(ament_cmake REQUIRED)
+ find_package(cv_bridge REQUIRED)
+ find_package(moveit_core REQUIRED)
+@@ -53,7 +49,13 @@ find_package(sensor_msgs REQUIRED)
+ find_package(moveit_msgs REQUIRED)
+ find_package(moveit_ros_occupancy_map_monitor REQUIRED)
+ find_package(Eigen3 REQUIRED)
+-find_package(OpenMP REQUIRED)
++# OpenMP is optional here (Apple's Clang has no OpenMP runtime, and nothing in this package runs in parallel without it: the only
++# `#pragma omp` is an orphaned `sections` in lazy_free_space_updater.cpp, outside a `parallel` region, i.e. a team of one thread)
++find_package(OpenMP)
++if(NOT OpenMP_CXX_FOUND)
++  # find_package leaves OpenMP_CXX_FLAGS as "OpenMP_CXX_FLAGS-NOTFOUND", which the flags below would pass to the compiler
++  set(OpenMP_CXX_FLAGS "")
++endif()
+ find_package(OpenCV)
+ 
+ # Finds Boost Components
+@@ -69,14 +71,16 @@ set(THIS_PACKAGE_INCLUDE_DIRS
+     ${PERCEPTION_GL_INCLUDE_DIRS})
+ 
+ set(THIS_PACKAGE_LIBRARIES
+-    moveit_depth_image_octomap_updater
+-    moveit_depth_image_octomap_updater_core
+     moveit_lazy_free_space_updater
+-    moveit_mesh_filter
+     moveit_point_containment_filter
+     moveit_pointcloud_octomap_updater
+     moveit_pointcloud_octomap_updater_core
+     moveit_semantic_world)
++# mesh_filter and the depth image updater render with OpenGL: only with WITH_OPENGL. Upstream's install()
++# below names their targets whatever the option says, so WITH_OPENGL=OFF did not configure.
++if(WITH_OPENGL)
++  list(APPEND THIS_PACKAGE_LIBRARIES moveit_depth_image_octomap_updater moveit_depth_image_octomap_updater_core moveit_mesh_filter)
++endif()
+ 
+ set(THIS_PACKAGE_INCLUDE_DEPENDS
+     image_transport
+@@ -119,8 +123,10 @@ ament_export_dependencies(${THIS_PACKAGE_INCLUDE_DEPENDS})
+ pluginlib_export_plugin_description_file(
+   moveit_ros_occupancy_map_monitor
+   "pointcloud_octomap_updater_plugin_description.xml")
+-pluginlib_export_plugin_description_file(
+-  moveit_ros_occupancy_map_monitor
+-  "depth_image_octomap_updater_plugin_description.xml")
++if(WITH_OPENGL)
++  pluginlib_export_plugin_description_file(
++    moveit_ros_occupancy_map_monitor
++    "depth_image_octomap_updater_plugin_description.xml")
++endif()
+ 
+ ament_package(CONFIG_EXTRAS ConfigExtras.cmake)
+diff --git a/src/ros-planning/moveit2/moveit_ros/perception/lazy_free_space_updater/CMakeLists.txt b/src/ros-planning/moveit2/moveit_ros/perception/lazy_free_space_updater/CMakeLists.txt
+index ce2ce81..dfd4b4c 100644
+--- a/src/ros-planning/moveit2/moveit_ros/perception/lazy_free_space_updater/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_ros/perception/lazy_free_space_updater/CMakeLists.txt
+@@ -7,7 +7,7 @@ set_target_properties(
+   PROPERTIES COMPILE_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+ set_target_properties(moveit_lazy_free_space_updater
+                       PROPERTIES LINK_FLAGS "${OpenMP_CXX_FLAGS}")
+-if(APPLE)
++if(APPLE AND TARGET OpenMP::OpenMP_CXX)
+   target_link_libraries(moveit_lazy_free_space_updater OpenMP::OpenMP_CXX)
+ endif()
+ ament_target_dependencies(moveit_lazy_free_space_updater rclcpp
+diff --git a/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_mesh.hpp b/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_mesh.hpp
+index 52bfa8b..fd9cc06 100644
+--- a/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_mesh.hpp
++++ b/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_mesh.hpp
+@@ -37,10 +37,14 @@
+ #pragma once
+ 
+ #include <Eigen/Geometry>  // for Isometry3d
+-#include <GL/glew.h>
+ #ifdef __APPLE__
++#ifndef GL_SILENCE_DEPRECATION
++#define GL_SILENCE_DEPRECATION
++#endif
+ #include <OpenGL/gl.h>
++#include <OpenGL/glext.h>
+ #else
++#include <GL/glew.h>
+ #include <GL/gl.h>
+ #endif
+ 
+diff --git a/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_renderer.hpp b/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_renderer.hpp
+index def2a56..373643f 100644
+--- a/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_renderer.hpp
++++ b/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/include/moveit/mesh_filter/gl_renderer.hpp
+@@ -37,10 +37,14 @@
+ #pragma once
+ 
+ #include <moveit/macros/class_forward.hpp>
+-#include <GL/glew.h>
+ #ifdef __APPLE__
++#ifndef GL_SILENCE_DEPRECATION
++#define GL_SILENCE_DEPRECATION
++#endif
+ #include <OpenGL/gl.h>
++#include <OpenGL/glext.h>
+ #else
++#include <GL/glew.h>
+ #include <GL/gl.h>
+ #endif
+ #include <string>
+diff --git a/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/src/gl_renderer.cpp b/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/src/gl_renderer.cpp
+index e528cb5..fbde92c 100644
+--- a/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/src/gl_renderer.cpp
++++ b/src/ros-planning/moveit2/moveit_ros/perception/mesh_filter/src/gl_renderer.cpp
+@@ -34,14 +34,16 @@
+ 
+ /* Author: Suat Gedikli */
+ 
+-#include <GL/glew.h>
+ #ifdef __APPLE__
++#define GL_SILENCE_DEPRECATION
++#include <OpenGL/OpenGL.h>
+ #include <OpenGL/glu.h>
+ #else
++#include <GL/glew.h>
+ #include <GL/glu.h>
+ #include <GL/glut.h>
+-#endif
+ #include <GL/freeglut.h>
++#endif
+ #include <moveit/mesh_filter/gl_renderer.hpp>
+ #include <moveit/utils/logger.hpp>
+ #include <sstream>
+@@ -360,6 +362,59 @@ map<std::thread::id, pair<unsigned, GLuint> > mesh_filter::GLRenderer::s_context
+ std::mutex mesh_filter::GLRenderer::s_context_lock;
+ bool mesh_filter::GLRenderer::s_glut_initialized = false;
+ 
++#ifdef __APPLE__
++// macOS: a CGL context without a window. Everything is rendered into frame buffer objects, so none is needed; GLUT would need one,
++// AppKit only allows windows on the main thread (the filter has a thread of its own), and FreeGLUT needs X11. The legacy profile is
++// OpenGL 2.1 with GLSL 1.20, what the shaders and the fixed-function calls here are written for.
++namespace
++{
++// the context of each thread in s_context; guarded by s_context_lock too
++map<std::thread::id, CGLContextObj> cgl_contexts;
++
++void checkCGL(CGLError error, const char* what)
++{
++  if (error != kCGLNoError)
++    throw runtime_error(string("Unable to create an OpenGL context: ") + what + ": " + CGLErrorString(error));
++}
++}  // namespace
++
++void mesh_filter::GLRenderer::createGLContext()
++{
++  std::unique_lock<std::mutex> _(s_context_lock);
++  const std::thread::id thread_id = std::this_thread::get_id();
++  auto context_it = s_context.find(thread_id);
++  if (context_it != s_context.end())
++  {
++    ++(context_it->second.first);
++    return;
++  }
++
++  const CGLPixelFormatAttribute attributes[] = { kCGLPFAOpenGLProfile,
++                                                 static_cast<CGLPixelFormatAttribute>(kCGLOGLPVersion_Legacy),
++                                                 kCGLPFAColorSize,
++                                                 static_cast<CGLPixelFormatAttribute>(24),
++                                                 kCGLPFAAlphaSize,
++                                                 static_cast<CGLPixelFormatAttribute>(8),
++                                                 kCGLPFADepthSize,
++                                                 static_cast<CGLPixelFormatAttribute>(24),
++                                                 kCGLPFAAllowOfflineRenderers,
++                                                 static_cast<CGLPixelFormatAttribute>(0) };
++  CGLPixelFormatObj pixel_format = nullptr;
++  GLint number_of_formats = 0;
++  checkCGL(CGLChoosePixelFormat(attributes, &pixel_format, &number_of_formats), "CGLChoosePixelFormat");
++  if (!pixel_format)  // no error, but nothing matches either
++    throw runtime_error("Unable to create an OpenGL context: no OpenGL 2.1 renderer");
++
++  CGLContextObj context = nullptr;
++  const CGLError error = CGLCreateContext(pixel_format, nullptr, &context);
++  CGLReleasePixelFormat(pixel_format);
++  checkCGL(error, "CGLCreateContext");
++  checkCGL(CGLSetCurrentContext(context), "CGLSetCurrentContext");
++
++  cgl_contexts[thread_id] = context;
++  s_context.insert({ thread_id, std::pair<unsigned, GLuint>(1, 0) });
++}
++#else
+ namespace
+ {
+ void nullDisplayFunction()
+@@ -413,6 +468,7 @@ void mesh_filter::GLRenderer::createGLContext()
+   else
+     ++(context_it->second.first);
+ }
++#endif
+ 
+ void mesh_filter::GLRenderer::deleteGLContext()
+ {
+@@ -428,7 +484,14 @@ void mesh_filter::GLRenderer::deleteGLContext()
+ 
+   if (--(context_it->second.first) == 0)
+   {
++#ifdef __APPLE__
++    const auto cgl_it = cgl_contexts.find(thread_id);
++    CGLSetCurrentContext(nullptr);
++    CGLReleaseContext(cgl_it->second);
++    cgl_contexts.erase(cgl_it);
++#else
+     glutDestroyWindow(context_it->second.second);
++#endif
+     s_context.erase(context_it);
+   }
+ }
+diff --git a/src/ros-planning/moveit2/moveit_ros/perception/semantic_world/CMakeLists.txt b/src/ros-planning/moveit2/moveit_ros/perception/semantic_world/CMakeLists.txt
+index dc8d941..c669990 100644
+--- a/src/ros-planning/moveit2/moveit_ros/perception/semantic_world/CMakeLists.txt
++++ b/src/ros-planning/moveit2/moveit_ros/perception/semantic_world/CMakeLists.txt
+@@ -14,5 +14,7 @@ ament_target_dependencies(
+   tf2_eigen
+   Eigen3
+   Boost)
++# semantic_world.cpp calls cv::line, cv::Mat ...: a Linux shared library may leave those undefined, a Mac one may not
++target_link_libraries(moveit_semantic_world PRIVATE ${OpenCV_LIBS})
+ 
+ install(DIRECTORY include/ DESTINATION include/moveit_ros_perception)
