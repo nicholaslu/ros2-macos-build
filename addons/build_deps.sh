@@ -11,6 +11,8 @@ if [ -f "$HERE/$addon/requirements-build.txt" ]; then
   "$HERE/../.venv/bin/python3" -m pip install -q -r "$HERE/$addon/requirements-build.txt"
 fi
 ALL=()
+# where the library scripts put their logs and build trees: a clean checkout has none yet
+mkdir -p "$HERE/../.deps/build"
 while read -r line; do ALL+=("$line"); done < <(grep -v -E '^[[:space:]]*(#|$)' "$HERE/$addon/deps.txt")
 for d in "${@:-${ALL[@]}}"; do
   echo "=== $addon: $d"
