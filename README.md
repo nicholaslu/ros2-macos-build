@@ -129,18 +129,15 @@ only what they need and each add-on builds in its own CI job. No release has bee
 | **Gazebo** Harmonic add-on (simulation, for desktop-full) | built and tested on `jazzy` only. Contains Qt Charts (GPL-3.0-only), see the licence note above |
 | **perception** add-on (PCL, for desktop-full) | built and tested on `jazzy` only |
 | `desktop-full` (desktop + `perception` + `gazebo`) | works for Jazzy through `install.sh --variant desktop-full`. Humble and Lyrical have no add-ons yet |
-| **MoveIt 2** add-on (`moveit_core`, `move_group`, OMPL, Pilz, CHOMP and STOMP, MoveIt Servo, MoveIt Py, the Setup Assistant, the RViz plugins, the Panda of `moveit_resources`; requires `ros2_control`) | built and tested on `jazzy` only (without OpenGL: no mesh filter, see below). Humble and Lyrical later |
+| **MoveIt 2** add-on (`moveit_core`, `move_group`, OMPL, Pilz, CHOMP and STOMP, MoveIt Servo, MoveIt Py, the Setup Assistant, the RViz plugins, the Panda of `moveit_resources`; requires `ros2_control`) | built and tested on `jazzy` only. Humble and Lyrical later |
 | **rmw_zenoh** add-on (Humble, Jazzy, Lyrical) | planned. Not in the core: Ubuntu's desktop does not include it either (`ros-<distro>-rmw-zenoh-cpp` is a separate package). Its build needs Rust, which stays in that add-on's CI job; select it with `RMW_IMPLEMENTATION=rmw_zenoh_cpp` |
 
 ### Future goals
 
 - **Metal for MoveIt's mesh filter.** `moveit_ros_perception`'s mesh filter (robot
-  self-filtering of depth images) renders with OpenGL and creates its context through
-  GLEW and freeglut, which on macOS need X11. The MoveIt add-on is built without
-  them (`WITH_OPENGL=OFF`: no `mesh_filter`, no depth-image octomap updater; the
-  point-cloud updater is there). The first step back is to replace only the
-  context creation with a windowless CGL context (OpenGL 2.1, the filter's
-  `#version 120` shaders unchanged). A Metal implementation of the renderer and the
-  depth filter is the long-term goal: it is needed on iOS, which has no OpenGL, and
-  if Apple removes OpenGL from macOS; it belongs together with a Metal render system
-  for RViz.
+  self-filtering of depth images) renders with OpenGL. Upstream creates its context
+  through freeglut, which needs X11 on macOS; the MoveIt add-on uses a windowless CGL
+  context instead (OpenGL 2.1, the filter's `#version 120` shaders unchanged). A Metal
+  implementation of the renderer and the depth filter is the long-term goal: it is
+  needed on iOS, which has no OpenGL, and if Apple removes OpenGL from macOS; it
+  belongs together with a Metal render system for RViz.
