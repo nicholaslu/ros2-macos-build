@@ -145,6 +145,8 @@ skip() {  # skip <name> <reason>: a check that cannot run on this machine; it sa
 # wait_for <seconds> <command...>: poll until the command succeeds (no fixed sleeps).
 wait_for() { local n=$(( $1 * 2 )); shift; for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
 has_node() { ros2 node list 2>/dev/null | grep -qx "$1"; }
+# `ros2 component load` accepts a container only when its services are discovered too, which can be a moment after its node name.
+has_container() { ros2 component list 2>/dev/null | grep -qx "$1"; }
 # wait_s <seconds> <command...>: poll until the command succeeds or the time is up. wait_for counts rounds, not seconds, and one
 # round of a command that takes seconds itself (gz topic, ros2 topic echo) is much longer than its 0.5 s sleep.
 wait_s() { local end=$((SECONDS + $1)); shift; while [ $SECONDS -lt $end ]; do "$@" > /dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
@@ -350,7 +352,7 @@ check "image_transport has raw, compressed, compressedDepth, theora, zstd" bash 
   "t=\$(ros2 run image_transport list_transports); for n in raw compressed compressedDepth theora zstd; do echo \"\$t\" | grep -q \"image_transport/\$n\" || { echo \"\$t\"; exit 1; }; done"
 load_rectify() {
   ros2 run rclcpp_components component_container > container.log 2>&1 & local ok=1
-  wait_for 40 has_node /ComponentManager \
+  wait_for 40 has_container /ComponentManager \
     && ros2 component load /ComponentManager image_proc image_proc::RectifyNode | grep -q 'Loaded component' && ok=0
   [ $ok -eq 0 ] || tail -5 container.log
   pkill -f "$PREFIX/.*component_container"

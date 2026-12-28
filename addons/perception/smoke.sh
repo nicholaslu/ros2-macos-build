@@ -186,7 +186,7 @@ check "pcl_ros: the VoxelGrid filter node, leaf 0.05: a 10x10x10 grid in, 8 voxe
 check "pcl_ros: the same node, leaf 0.5: one point (the centroid, 0.045)" voxel_case 0.5 1 0.045
 component_case() {  # the VoxelGrid *component*, loaded into a container with `ros2 component load`
   spawn "$P/container.log" ros2 run rclcpp_components component_container --ros-args -r __node:=pcl_container
-  if ! wait_s 30 has_node /pcl_container; then echo "step 1: the container did not appear"; tail -8 "$P/container.log"; stop_spawned; return 1; fi
+  if ! wait_s 30 has_container /pcl_container; then echo "step 1: the container did not appear"; tail -8 "$P/container.log"; stop_spawned; return 1; fi
   if ! limit 30 ros2 component load /pcl_container pcl_ros pcl_ros::VoxelGrid -r input:=/pcl_in -r output:=/pcl_out -p leaf_size:=0.05 > "$P/load.log" 2>&1; then
     echo "step 2: ros2 component load failed"; tail -8 "$P/load.log"; tail -8 "$P/container.log"; stop_spawned; return 1
   fi
