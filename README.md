@@ -56,7 +56,7 @@ into `~/ros2/<distro>`, makes a venv there with the release's Python requirement
 | `--variant ros-base` / `desktop` / `desktop-full` | like Ubuntu's `ros-<distro>-ros-base` / `-desktop` / `-desktop-full` (default `desktop`). `desktop-full` is the desktop archive plus the `perception` and `gazebo` add-ons of the same release; a release without one of them stops it before the large download. Only Jazzy has these add-ons so far |
 | `--addon nav2`, `--addon moveit` | an add-on of the same release, installed into the prefix (repeatable, not with `ros-base`; they can be added to `desktop-full`). An add-on that requires another one (`nav2` and `moveit` require `ros2_control`) brings it: the installer says so, checks that the release has its archive before the large downloads start, and unpacks it first. `--addon ros2_control` alone is possible too. Add-ons are built on `jazzy` only so far |
 | `--dev-tools` | colcon, colcon-mixin, vcstool and rosdep: Ubuntu's `ros-dev-tools`, and `cmake` to build C++ packages with (the compiler comes from Xcode or its Command Line Tools: `xcode-select --install`). It also sets up rosdep for this install, in `~/.ros/rosdep` (the only thing written outside the install's own directory; an existing rosdep cache there is replaced), which downloads rosdep's index and can take several minutes |
-| `--release 20260618`, `--prefix <dir>`, `--python <python3.X>` | a given release, place, interpreter |
+| `--release 20260618-1`, `--prefix <dir>`, `--python <python3.X>` | a given release, place, interpreter |
 | `--upgrade`, `--uninstall` | replace (the old install stays until the new one works) or remove an install it made |
 
 By hand: each release is tagged `release-<distro>-<YYYYMMDD>[-<build>]` and carries
@@ -72,11 +72,11 @@ Finder already? `xattr -dr com.apple.quarantine <prefix>` clears the flag.
 
 ```
 shasum -a 256 -c SHA256SUMS.txt
-tar -xf ros2-jazzy-20260618-macos-arm64.tar.xz
+tar -xf ros2-jazzy-20260618-1-macos-arm64.tar.xz
 python3.12 -m venv ~/ros2-venv                       # 3.10 for Humble, 3.14 for Lyrical
-~/ros2-venv/bin/pip install -r ros2-jazzy-20260618-macos-arm64/share/ros2_macos/requirements-runtime.txt
+~/ros2-venv/bin/pip install -r ros2-jazzy-20260618-1-macos-arm64/share/ros2_macos/requirements-runtime.txt
 source ~/ros2-venv/bin/activate
-source ros2-jazzy-20260618-macos-arm64/setup.bash
+source ros2-jazzy-20260618-1-macos-arm64/setup.bash
 ```
 
 **Licence note for `gazebo`:** the Gazebo add-on (and so `desktop-full`) contains Qt Charts, which is
@@ -116,8 +116,8 @@ The targets are Ubuntu's three tiers: `ros-base` and `desktop` as archives of th
 `install.sh`. Core prefixes follow Ubuntu's `ros-<distro>-desktop`. Larger stacks are
 **add-ons**: separate archives in the same release, built against that exact core and
 unpacked into it (the way apt installs into `/opt/ros/<distro>`), so a user downloads
-only what they need and each add-on builds in its own CI job. The first release is Jazzy's,
-[`release-jazzy-20260618`](../../releases/tag/release-jazzy-20260618).
+only what they need and each add-on builds in its own CI job. Jazzy has the first release,
+[`release-jazzy-20260618-1`](../../releases/tag/release-jazzy-20260618-1).
 
 | Item | Status |
 |---|---|
